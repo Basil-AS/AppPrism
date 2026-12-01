@@ -41,6 +41,17 @@ class MarkdownLinkTests(unittest.TestCase):
 
             self.assertEqual(check_markdown_links(root), [])
 
+    def test_ignores_markdown_in_installed_npm_dependencies(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            package = root / "web" / "node_modules" / "dependency"
+            package.mkdir(parents=True)
+            (package / "README.md").write_text(
+                "[upstream file](missing.md)", encoding="utf-8"
+            )
+
+            self.assertEqual(check_markdown_links(root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

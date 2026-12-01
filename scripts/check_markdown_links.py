@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from os import walk
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -40,9 +41,19 @@ def check_markdown_links(root: Path) -> list[str]:
     """Return missing local link targets under *root*; external URLs are skipped."""
     root = root.resolve()
     issues: list[str] = []
-    for markdown_path in sorted(root.rglob("*.md")):
-        if any(part.startswith(".") for part in markdown_path.relative_to(root).parts):
-            continue
+    files = []
+    for folder, directories, names in walk(root):
+        directories[:] = [
+            name
+            for name in directories
+            if not name.startswith(".") and name != "node_modules"
+        ]
+        files.extend(
+            Path(folder) / name
+            for name in names
+            if name.endswith(".md") and not name.startswith(".")
+        )
+    for markdown_path in sorted(files):
         contents = _without_fenced_code(markdown_path.read_text(encoding="utf-8"))
         for match in _LINK.finditer(contents):
             destination = unquote(_destination(match.group(1)))

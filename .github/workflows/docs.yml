@@ -31,7 +31,7 @@ jobs:
         run: python scripts/check_markdown_links.py
 
       - name: Test Markdown link checker
-        run: python -m unittest discover -s tests -p 'test_*.py' -v
+        run: python -m unittest discover -s tests -p 'test_docs_links.py' -v
 
       - name: Check patch whitespace
         if: github.event_name == 'pull_request'

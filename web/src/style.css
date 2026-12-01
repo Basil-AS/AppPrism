@@ -1,0 +1,41 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #eef0ff;
+  background: #101227;
+  line-height: 1.5;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+.workspace { min-height: 100svh; }
+
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 5vw, 4rem);
+  border-bottom: 1px solid #343953;
+}
+
+.wordmark { font-weight: 750; }
+
+.local-status {
+  color: #b7f5e1;
+  font-size: 0.875rem;
+}
+
+.library { margin: clamp(2rem, 7vw, 5rem) auto; width: min(60rem, calc(100% - 2rem)); }
+
+h1 { font-size: clamp(1.75rem, 5vw, 2.75rem); line-height: 1.15; }
+
+.library-empty {
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border: 1px solid #43496a;
+  border-radius: 1rem;
+  background: #1b203a;
+}
+
+.library-empty p { color: #c3c9e6; margin-bottom: 0; }
