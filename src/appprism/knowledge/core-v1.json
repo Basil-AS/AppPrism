@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -248,12 +248,12 @@
       "id": "rks-68-method-reference",
       "publisher": "RKS Global",
       "url": "https://files.rks.global/russian_apps_search_for_vpn_ru.pdf",
-      "upstream_revision": "public method PDF checked 2026-12-01; 68 checks across 12 groups",
-      "license_spdx": "LicenseRef-Reference-Only",
-      "license_url": null,
-      "covered_material": "bibliographic reference only",
+      "upstream_revision": "April 2026 PDF; title and method list 68 checks across 12 categories; checked 2026-12-01",
+      "license_spdx": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "covered_material": "bibliographic reference only; no source content is redistributed",
       "redistribution_decision": "reference_only",
-      "attribution": "RKS Global, Russian applications and VPN checks, method PDF.",
+      "attribution": "RKS Global, Выявление слежки в 30 популярных российских приложениях, April 2026; CC BY-SA 4.0. No report content is redistributed.",
       "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
     },
     {
