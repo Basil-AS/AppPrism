@@ -26,6 +26,7 @@ from appprism.errors import ArtifactImportError
 from appprism.models import (
     Artifact,
     ArtifactMember,
+    ArtifactSummary,
     ContainerKind,
     ImportResult,
     ProvenanceEvent,
@@ -408,6 +409,40 @@ class Catalog:
         if not rows:
             return None
         return Artifact(sha256=rows[0]["sha256"], size=rows[0]["size"])
+
+    def artifact_summary(self, digest: str) -> ArtifactSummary | None:
+        if not _DIGEST_RE.fullmatch(digest):
+            return None
+        rows = query(
+            self.database_path,
+            """SELECT b.sha256, b.size,
+                    (SELECT p.container_kind FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256
+                     ORDER BY p.imported_at DESC, p.rowid DESC LIMIT 1) AS container_kind,
+                    (SELECT MAX(p.imported_at) FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256) AS imported_at,
+                    (SELECT COUNT(*) FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256) AS provenance_count
+               FROM blobs b WHERE b.sha256 = ?""",
+            (digest,),
+        )
+        return ArtifactSummary(**dict(rows[0])) if rows else None
+
+    def list_artifact_summaries(self) -> tuple[ArtifactSummary, ...]:
+        rows = query(
+            self.database_path,
+            """SELECT b.sha256, b.size,
+                    (SELECT p.container_kind FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256
+                     ORDER BY p.imported_at DESC, p.rowid DESC LIMIT 1) AS container_kind,
+                    (SELECT MAX(p.imported_at) FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256) AS imported_at,
+                    (SELECT COUNT(*) FROM provenance_events p
+                     WHERE p.blob_sha256 = b.sha256) AS provenance_count
+               FROM blobs b
+               ORDER BY imported_at DESC, b.sha256""",
+        )
+        return tuple(ArtifactSummary(**dict(row)) for row in rows)
 
     def members_for(
         self, digest: str, container_kind: ContainerKind

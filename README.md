@@ -1,6 +1,6 @@
 # AppPrism
 
-AppPrism is a local workspace for examining Android application evidence. This development snapshot launches the browser workspace and provides a health endpoint. APK import and analysis are upcoming milestones.
+AppPrism is a local workspace for examining Android application evidence. This development snapshot launches a loopback-only browser workspace and provides an authenticated local catalog API for importing APK and split-package containers. The browser import flow and static analysis are upcoming milestones.
 
 ## Run from a checkout
 
@@ -23,9 +23,9 @@ The compiled browser UI is served locally. The UI uses no external fonts, script
 
 ## Artifact import foundation
 
-The Python catalog API can import local `.apk`, bundletool/SAI `.apks`, supported `.xapk`, and supported `.apkm` containers into a SHA-256-addressed store. It preserves the original container and inventories APK/opaque sidecar members without decoding their contents. At this stage package identity, signatures, split completeness, and behavior remain unverified; CLI and browser import flows are still in development.
+The local API can import `.apk`, bundletool/SAI `.apks`, supported `.xapk`, and supported `.apkm` containers into a SHA-256-addressed store. Uploads are capped at 2 GiB and streamed to a private temporary file before import. The catalog preserves the original container and inventories APK/opaque sidecar members without decoding their contents. Package identity, signatures, split completeness, and behavior remain unverified; the browser import flow is still in development.
 
-The catalog requires a dedicated private data directory. It enforces mode `0700` on the data, blob, and staging directories and mode `0600` on SQLite and blob files, including existing paths it opens. Do not point it at a shared directory.
+The default catalog location is `~/Library/Application Support/AppPrism` on macOS and `$XDG_DATA_HOME/appprism` (or `~/.local/share/appprism`) on Linux. `APPPRISM_DATA_DIR` can select another private local path. AppPrism enforces mode `0700` on the data, blob, and staging directories and mode `0600` on SQLite, temporary uploads, and blob files, including existing paths it opens. Do not point it at a shared directory.
 
 ## Contributing
 
