@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -30,6 +31,7 @@ _MATCH_KINDS = {
 _REDISTRIBUTABLE = {"allowed", "attribution_required"}
 _KNOWN_REDISTRIBUTION_LICENSES = {
     "MIT",
+    "Apache-2.0",
     "CC-BY-4.0",
     "GPL-3.0-or-later OR CC-BY-SA-3.0",
 }
@@ -65,6 +67,7 @@ class KnowledgeFinding:
         "not_versioned", "unknown", "within_tested_range", "outside_tested_range"
     ]
     source_ids: tuple[str, ...]
+    data_categories: tuple[str, ...]
     location: str | None
     android_api_min: int | None
     limitations: str
@@ -76,6 +79,7 @@ class KnowledgePack:
 
     _raw: Mapping[str, Any]
     version: str
+    canonical_sha256: str
     categories: tuple[str, ...]
     _rules: tuple[Mapping[str, Any], ...]
     rks_check_count: int
@@ -246,6 +250,11 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
     return KnowledgePack(
         _raw=_freeze(deepcopy(dict(raw))),
         version=raw["version"],
+        canonical_sha256=hashlib.sha256(
+            json.dumps(
+                raw, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
+        ).hexdigest(),
         categories=tuple(category["id"] for category in categories),
         _rules=tuple(_freeze(deepcopy(rule)) for rule in rules),
         rks_check_count=group_total,
@@ -291,6 +300,7 @@ def evaluate(
                     status="candidate",
                     version_status=version_status,
                     source_ids=tuple(rule["source_ids"]),
+                    data_categories=tuple(rule["data_categories"]),
                     location=observation.location,
                     android_api_min=rule.get("android_api_min"),
                     limitations=rule["limitations"],
