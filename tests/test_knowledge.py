@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.5"
+    assert pack.version == "1.0.6"
     assert {
         "ads",
         "trackers",
@@ -48,8 +48,56 @@ def test_rks_method_reference_records_license_and_does_not_claim_coverage():
     assert source["license_spdx"] == "CC-BY-SA-4.0"
     assert source["license_url"] == "https://creativecommons.org/licenses/by-sa/4.0/"
     assert source["redistribution_decision"] == "reference_only"
+    assert (
+        source["url"]
+        == "https://rks.global/files/research/russian_apps_search_for_vpn_ru.pdf"
+    )
+    assert source["artifact_sha256"] == (
+        "85ad3e87b0d0271ce978ef70dd05da415a3390879de4404a81e5d24548f2c291"
+    )
+    assert source["hash_method"] == "SHA-256 of exact downloaded PDF bytes"
+    assert "68 static checks across 12 categories" in source["upstream_revision"]
     assert pack.rks_check_count == 68
     assert pack.rks_named_check_count == 0
+
+
+def test_rks_categories_link_only_thematically_related_appprism_signals():
+    pack = load_core_pack()
+    rules = {rule["id"] for rule in pack.raw["rules"]}
+    groups = pack.raw["rks_method"]["groups"]
+
+    assert len(groups) == 12
+    assert all(group["named_check_ids"] == [] for group in groups)
+    assert all(
+        group["coverage_relation"] == "thematic_only"
+        for group in groups
+        if group["related_rule_ids"]
+    )
+    assert all(
+        group["coverage_relation"] == "unmapped"
+        for group in groups
+        if not group["related_rule_ids"]
+    )
+    assert all(set(group["related_rule_ids"]) <= rules for group in groups)
+    assert "api.packages.query_intent_services" in groups[0]["related_rule_ids"]
+    assert "api.network.vpn_transport_query" in groups[1]["related_rule_ids"]
+    assert "VPN/Tor-specific intent" in groups[1]["coverage_note"]
+    assert "api.integrity.play_token" not in groups[2]["related_rule_ids"]
+    assert groups[5]["related_rule_ids"] == []
+    assert groups[10]["related_rule_ids"] == []
+    assert groups[11]["related_rule_ids"] == []
+    assert pack.rks_named_check_count == 0
+
+
+def test_rks_coverage_matrix_rejects_unknown_appprism_rules():
+    pack = load_core_pack()
+    invalid = deepcopy(pack.raw)
+    invalid["rks_method"]["groups"][0]["related_rule_ids"].append("missing.rule")
+
+    with pytest.raises(
+        KnowledgePackError, match="unknown AppPrism rule in RKS coverage"
+    ):
+        validate_pack(invalid)
 
 
 def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
@@ -61,7 +109,7 @@ def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
 
     changed = pack.raw
-    changed["version"] = "1.0.6"
+    changed["version"] = "1.0.7"
     assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
 
 
@@ -477,6 +525,18 @@ def test_rule_source_needs_a_checked_snapshot_hash():
     with pytest.raises(
         KnowledgePackError, match="artifact hash and subject must appear together"
     ):
+        validate_pack(invalid)
+
+
+def test_hash_method_must_describe_the_artifact_capture():
+    pack = load_core_pack()
+    invalid = deepcopy(pack.raw)
+    source = next(
+        item for item in invalid["sources"] if item["id"] == "rks-68-method-reference"
+    )
+    source["hash_method"] = "SHA-256 of some file"
+
+    with pytest.raises(KnowledgePackError, match="invalid pinned artifact hash"):
         validate_pack(invalid)
 
 
