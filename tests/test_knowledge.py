@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.0"
+    assert pack.version == "1.0.1"
     assert {
         "ads",
         "trackers",
@@ -173,11 +173,37 @@ def test_static_evaluator_rejects_runtime_observation_tier():
 def test_rule_source_needs_a_checked_snapshot_hash():
     pack = load_core_pack()
     invalid = deepcopy(pack.raw)
-    source_id = invalid["rules"][0]["source_ids"][0]
+    source_id = "sentry-android-source"
     source = next(item for item in invalid["sources"] if item["id"] == source_id)
-    source["content_sha256"] = None
+    source.pop("artifact_sha256")
 
-    with pytest.raises(KnowledgePackError, match="source snapshot hash is required"):
+    with pytest.raises(
+        KnowledgePackError, match="artifact hash and subject must appear together"
+    ):
+        validate_pack(invalid)
+
+
+def test_live_documentation_sources_do_not_claim_unavailable_page_digests():
+    pack = load_core_pack()
+    for source in pack.raw["sources"]:
+        if source["id"].startswith("aosp-") or source["id"] in {
+            "firebase-analytics-api",
+            "google-mobile-ads-adview",
+            "android-ad-id-api",
+            "play-integrity-api",
+        }:
+            assert "artifact_sha256" not in source
+            assert source["page_hash_status"].startswith("not_hashed:")
+
+
+def test_legacy_ambiguous_content_digest_field_is_rejected():
+    pack = load_core_pack()
+    invalid = deepcopy(pack.raw)
+    invalid["sources"][0]["content_sha256"] = "0" * 64
+
+    with pytest.raises(
+        KnowledgePackError, match="ambiguous content_sha256 is unsupported"
+    ):
         validate_pack(invalid)
 
 
@@ -200,3 +226,51 @@ def test_method_and_historical_sources_must_resolve_to_reference_only_sources():
 
     with pytest.raises(KnowledgePackError, match="unknown historical source"):
         validate_pack(invalid)
+
+
+def test_pack_views_are_copy_out_and_cannot_mutate_evaluator_rules():
+    pack = load_core_pack()
+    sentry_index = next(
+        index
+        for index, rule in enumerate(pack.rules)
+        if rule["id"] == "sdk.sentry_android.init"
+    )
+    baseline = evaluate(
+        pack,
+        [
+            Observation(
+                "method",
+                "io.sentry.android.core.SentryAndroid#init(android.content.Context)",
+                "E1",
+            )
+        ],
+    )
+
+    pack.raw["rules"][sentry_index]["claim"] = "tampered through raw"
+    pack.rules[sentry_index]["match"]["pattern"] = "tampered.Changed#call()"
+    pack.raw["rules"].clear()
+
+    after_mutation = evaluate(
+        pack,
+        [
+            Observation(
+                "method",
+                "io.sentry.android.core.SentryAndroid#init(android.content.Context)",
+                "E1",
+            )
+        ],
+    )
+    assert after_mutation == baseline
+    assert after_mutation[0].claim != "tampered through raw"
+
+
+def test_malformed_sdk_version_degrades_to_unknown_for_matching_rule():
+    symbol = "com.segment.analytics.Analytics#track(java.lang.String)"
+
+    finding = evaluate(
+        load_core_pack(),
+        [Observation("method", symbol, "E1", sdk_version="not-a-version")],
+    )[0]
+
+    assert finding.version_status == "unknown"
+    assert finding.confidence == "low"

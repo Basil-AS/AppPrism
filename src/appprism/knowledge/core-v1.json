@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -9,246 +9,252 @@
       "id": "aosp-settings-secure",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/provider/Settings.Secure",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "a3bc9c434ad83d97bbea97e5047bdd2ff55b1ed456ff53e2981c11ff2224dd85",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, Settings.Secure API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-telephony",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/telephony/TelephonyManager",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "7ae3993ad093f808e967163c811415791591b3b63ba409c197a6cb708a1f676e",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, TelephonyManager API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-network-capabilities",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/net/NetworkCapabilities",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "74b88cc8bb7431bd8f8634cc1f4248363784b9ecb114d5da9db4647afb15e8e9",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, NetworkCapabilities API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-proxy-info",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/net/ProxyInfo",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "fff3fc0417993d41733f029593acce666873a6b4b7cae5d676c820495c3b2326",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, ProxyInfo API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-debug",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/os/Debug",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "99198aa3ba70822f3ff10d25a12a4c81f24936aae048b3be2012b653489f1834",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, Debug API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-build",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/os/Build",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "6b667d7b76c8b99fb1ec1cb9edb598f725dff164df8a954e20607cf743ae7b5d",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, Build API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-location",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/location/LocationManager",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "37e70d63648ebcc93f792f15430fa7feb7fa40e4929efc90358cf60bc12efffa",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, LocationManager API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-package-manager",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/content/pm/PackageManager",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "29923471c9ec66cb9d9b0137a2188281345093c5ebd77df7def72179c1d98a79",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, PackageManager API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-sensor-manager",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/hardware/SensorManager",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "4dcb0f1461930ca5e6789f0de4523b50470aaea01e8eba33eaa408eae299fcbb",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, SensorManager API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "aosp-audio-record",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/media/AudioRecord",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "1b7835296ac6471cbfe8393c706c6d44638dd0940dfd4f02764d2971c8a0c2c9",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, AudioRecord API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "google-mobile-ads-adview",
       "publisher": "Google for Developers",
       "url": "https://developers.google.com/admob/android/reference/com/google/android/gms/ads/AdView",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "c363b38e925630a67a7959c4fb7bffb9d127cf572c309c833ad338b0269b78ab",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Google for Developers, Google Mobile Ads AdView API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "firebase-analytics-api",
       "publisher": "Firebase",
       "url": "https://firebase.google.com/docs/reference/android/com/google/firebase/analytics/FirebaseAnalytics",
-      "upstream_revision": "page snapshot 2026-12-01 (page last updated 2026-07-08)",
-      "content_sha256": "beb9cdf225b18b9dc4a7167f9c62e1bd3f5a0ebd2f3221477c269f387a6026b5",
+      "upstream_revision": "live publisher API reference page; page last updated 2026-07-08; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Firebase, FirebaseAnalytics Android API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "android-ad-id-api",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/identity/ad-id",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "df9c18b67c939788ab28feff978494cf70b705aa5628a95f5e8185ace80db5e4",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API documentation facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, Get a user-resettable advertising ID, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "play-integrity-api",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/google/play/integrity/reference/com/google/android/play/core/integrity/IntegrityManager",
-      "upstream_revision": "page snapshot 2026-12-01",
-      "content_sha256": "13d684b34c55741fdfb7412ce3549eb413a50392bf8f49dab04dc4e6ca4f5365",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "CC-BY-4.0",
       "license_url": "https://developers.google.com/terms/site-policies",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
       "attribution": "Android Developers, Play Integrity IntegrityManager API reference, CC BY 4.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
     },
     {
       "id": "sentry-android-source",
       "publisher": "Sentry",
       "url": "https://github.com/getsentry/sentry-java/blob/e9cae118d58922ff40cc8c90251e6c1d48b1cab5/sentry-android-core/src/main/java/io/sentry/android/core/SentryAndroid.java",
       "upstream_revision": "8.66.0 / e9cae118d58922ff40cc8c90251e6c1d48b1cab5",
-      "content_sha256": "b88b8f7c606cf2f0c142abbd27ad4dde8a1b7da82a1cafae2825ab29cec83f4a",
       "license_spdx": "MIT",
       "license_url": "https://github.com/getsentry/sentry-java/blob/e9cae118d58922ff40cc8c90251e6c1d48b1cab5/LICENSE",
       "covered_material": "source signatures",
       "redistribution_decision": "attribution_required",
       "attribution": "Sentry, sentry-java 8.66.0, MIT.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "b88b8f7c606cf2f0c142abbd27ad4dde8a1b7da82a1cafae2825ab29cec83f4a",
+      "hash_subject": "sentry-android-core/src/main/java/io/sentry/android/core/SentryAndroid.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
     },
     {
       "id": "segment-android-source",
       "publisher": "Segment",
       "url": "https://github.com/segmentio/analytics-android/blob/5b12a7adbe3690ae51311c95c5dc1a24ec6bd809/analytics/src/main/java/com/segment/analytics/Analytics.java",
       "upstream_revision": "4.11.3 / 5b12a7adbe3690ae51311c95c5dc1a24ec6bd809",
-      "content_sha256": "0d685b1f05835064ef277373082cad05122b7329056004612c779e99a68c3516",
       "license_spdx": "MIT",
       "license_url": "https://github.com/segmentio/analytics-android/blob/5b12a7adbe3690ae51311c95c5dc1a24ec6bd809/LICENSE.md",
       "covered_material": "source signatures",
       "redistribution_decision": "attribution_required",
       "attribution": "Segment, analytics-android 4.11.3, MIT.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "0d685b1f05835064ef277373082cad05122b7329056004612c779e99a68c3516",
+      "hash_subject": "analytics/src/main/java/com/segment/analytics/Analytics.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
     },
     {
       "id": "easyprivacy-adjust-domain",
       "publisher": "EasyList authors",
       "url": "https://github.com/easylist/easylist/blob/e80227af7fc054353d62385c465c49a40e2e58b1/easyprivacy/easyprivacy_thirdparty.txt",
       "upstream_revision": "e80227af7fc054353d62385c465c49a40e2e58b1",
-      "content_sha256": "7b71ec98acfebee27d8c8feed1c856341ed7c7611f49b09365e92734de532411",
       "license_spdx": "GPL-3.0-or-later OR CC-BY-SA-3.0",
       "license_url": "https://easylist.to/pages/licence.html",
       "covered_material": "one host filter rule",
       "redistribution_decision": "attribution_required",
       "attribution": "The EasyList authors, EasyPrivacy third-party list, dual-licensed GPL-3.0-or-later or CC-BY-SA-3.0.",
-      "fetched_at": "2026-12-01"
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "7b71ec98acfebee27d8c8feed1c856341ed7c7611f49b09365e92734de532411",
+      "hash_subject": "easyprivacy/easyprivacy_thirdparty.txt",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
     },
     {
       "id": "rks-68-method-reference",
       "publisher": "RKS Global",
       "url": "https://files.rks.global/russian_apps_search_for_vpn_ru.pdf",
       "upstream_revision": "public method PDF checked 2026-12-01; 68 checks across 12 groups",
-      "content_sha256": null,
       "license_spdx": "LicenseRef-Reference-Only",
       "license_url": null,
       "covered_material": "bibliographic reference only",
       "redistribution_decision": "reference_only",
-      "attribution": "RKS Global, Russian applications and VPN checks, method PDF."
+      "attribution": "RKS Global, Russian applications and VPN checks, method PDF.",
+      "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
     },
     {
       "id": "localmess-study-reference",
       "publisher": "USENIX Security 2026 authors",
       "url": "https://www.usenix.org/conference/usenixsecurity26/presentation/vlummens",
       "upstream_revision": "USENIX Security 2026 paper and 2025 disclosure status",
-      "content_sha256": null,
       "license_spdx": "LicenseRef-Reference-Only",
       "license_url": null,
       "covered_material": "bibliographic reference only",
       "redistribution_decision": "reference_only",
-      "attribution": "USENIX Security 2026, Bridges to Self / LocalMess study."
+      "attribution": "USENIX Security 2026, Bridges to Self / LocalMess study.",
+      "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
     },
     {
       "id": "segment-android-status",
@@ -256,12 +262,14 @@
       "url": "https://github.com/segmentio/analytics-android/blob/58d74728ad6a3f47ced995932e31a13a356a76f4/README.md",
       "upstream_revision": "58d74728ad6a3f47ced995932e31a13a356a76f4",
       "fetched_at": "2026-12-01",
-      "content_sha256": "9d18e0251b17b5bd41174b93114ebbf377d0d4619d0f53938877ace5a1ea4ae8",
       "license_spdx": "MIT",
       "license_url": "https://github.com/segmentio/analytics-android/blob/58d74728ad6a3f47ced995932e31a13a356a76f4/LICENSE.md",
       "covered_material": "SDK lifecycle status statement",
       "redistribution_decision": "attribution_required",
-      "attribution": "Segment, analytics-android README at the pinned repository revision, MIT."
+      "attribution": "Segment, analytics-android README at the pinned repository revision, MIT.",
+      "artifact_sha256": "9d18e0251b17b5bd41174b93114ebbf377d0d4619d0f53938877ace5a1ea4ae8",
+      "hash_subject": "README.md",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
     }
   ],
   "categories": [

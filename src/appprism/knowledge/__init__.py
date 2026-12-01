@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, Literal
@@ -70,14 +71,26 @@ class KnowledgeFinding:
 
 @dataclass(frozen=True, slots=True)
 class KnowledgePack:
-    """Validated immutable view over a versioned JSON snapshot."""
+    """Validated snapshot with defensive copy-out views for nested records."""
 
-    raw: dict[str, Any]
+    _raw: dict[str, Any]
     version: str
     categories: tuple[str, ...]
-    rules: tuple[dict[str, Any], ...]
+    _rules: tuple[dict[str, Any], ...]
     rks_check_count: int
     rks_named_check_count: int
+
+    @property
+    def raw(self) -> dict[str, Any]:
+        """Return a deep copy so callers cannot mutate the validated snapshot."""
+
+        return deepcopy(self._raw)
+
+    @property
+    def rules(self) -> tuple[dict[str, Any], ...]:
+        """Return deep copies so callers cannot change future evaluations."""
+
+        return deepcopy(self._rules)
 
     @property
     def rks_unmapped_check_count(self) -> int:
@@ -168,12 +181,6 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
                 "LicenseRef-Unknown",
             }:
                 raise KnowledgePackError(f"source {source_id} has unknown license")
-            if not isinstance(
-                source.get("content_sha256"), str
-            ) or not _SHA256_RE.fullmatch(source["content_sha256"]):
-                raise KnowledgePackError(
-                    f"source snapshot hash is required for {source_id}"
-                )
 
         _validate_match(rule)
         _validate_version_range(rule)
@@ -236,10 +243,10 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
                 )
 
     return KnowledgePack(
-        raw=dict(raw),
+        _raw=deepcopy(dict(raw)),
         version=raw["version"],
         categories=tuple(category["id"] for category in categories),
-        rules=tuple(rules),
+        _rules=tuple(deepcopy(rules)),
         rks_check_count=group_total,
         rks_named_check_count=named_total,
     )
@@ -261,7 +268,7 @@ def evaluate(
         if not isinstance(observation.value, str) or not observation.value:
             raise ValueError("observation value must be a non-empty string")
 
-        for rule in pack.rules:
+        for rule in pack._rules:
             if not _matches(rule["match"], observation):
                 continue
             version_status = _version_status(rule, observation.sdk_version)
@@ -321,6 +328,10 @@ def _check_id_list(group: Mapping[str, Any]) -> list[str]:
 
 
 def _validate_source(source: Mapping[str, Any]) -> None:
+    if "content_sha256" in source:
+        raise KnowledgePackError(
+            f"ambiguous content_sha256 is unsupported for {source['id']}"
+        )
     for field in ("publisher", "url", "upstream_revision", "covered_material"):
         if not isinstance(source.get(field), str) or not source[field].strip():
             raise KnowledgePackError(f"{field} is required for source {source['id']}")
@@ -344,6 +355,20 @@ def _validate_source(source: Mapping[str, Any]) -> None:
             raise KnowledgePackError(
                 f"source {source['id']} has unreviewed license expression"
             )
+    has_hash = "artifact_sha256" in source
+    has_subject = "hash_subject" in source
+    if has_hash != has_subject:
+        raise KnowledgePackError(
+            f"artifact hash and subject must appear together for {source['id']}"
+        )
+    if has_hash and (
+        not isinstance(source["artifact_sha256"], str)
+        or not _SHA256_RE.fullmatch(source["artifact_sha256"])
+        or not isinstance(source["hash_subject"], str)
+        or not source["hash_subject"].strip()
+        or source.get("hash_method") != "SHA-256 of exact file bytes at pinned revision"
+    ):
+        raise KnowledgePackError(f"invalid pinned artifact hash for {source['id']}")
 
 
 def _validate_match(rule: Mapping[str, Any]) -> None:
@@ -409,10 +434,14 @@ def _version_status(rule: Mapping[str, Any], sdk_version: str | None) -> str:
         return "unknown"
     minimum = version_range["min_inclusive"]
     maximum = version_range["max_exclusive"]
-    if (
-        _compare_semver(minimum, sdk_version) <= 0
-        and _compare_semver(sdk_version, maximum) < 0
-    ):
+    try:
+        in_range = (
+            _compare_semver(minimum, sdk_version) <= 0
+            and _compare_semver(sdk_version, maximum) < 0
+        )
+    except KnowledgePackError:
+        return "unknown"
+    if in_range:
         return "within_tested_range"
     return "outside_tested_range"
 
