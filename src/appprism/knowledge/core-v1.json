@@ -1,0 +1,917 @@
+{
+  "schema_version": 1,
+  "id": "appprism.core",
+  "version": "1.0.1",
+  "generated_at": "2026-12-01",
+  "evidence_ceiling": "E1",
+  "sources": [
+    {
+      "id": "aosp-settings-secure",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/provider/Settings.Secure",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, Settings.Secure API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-telephony",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/telephony/TelephonyManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, TelephonyManager API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-network-capabilities",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/net/NetworkCapabilities",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, NetworkCapabilities API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-proxy-info",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/net/ProxyInfo",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, ProxyInfo API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-debug",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/os/Debug",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, Debug API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-build",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/os/Build",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, Build API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-location",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/location/LocationManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, LocationManager API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-package-manager",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/content/pm/PackageManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, PackageManager API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-sensor-manager",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/hardware/SensorManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, SensorManager API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-audio-record",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/media/AudioRecord",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, AudioRecord API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "google-mobile-ads-adview",
+      "publisher": "Google for Developers",
+      "url": "https://developers.google.com/admob/android/reference/com/google/android/gms/ads/AdView",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Google for Developers, Google Mobile Ads AdView API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "firebase-analytics-api",
+      "publisher": "Firebase",
+      "url": "https://firebase.google.com/docs/reference/android/com/google/firebase/analytics/FirebaseAnalytics",
+      "upstream_revision": "live publisher API reference page; page last updated 2026-07-08; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Firebase, FirebaseAnalytics Android API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "android-ad-id-api",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/identity/ad-id",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API documentation facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, Get a user-resettable advertising ID, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "play-integrity-api",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/google/play/integrity/reference/com/google/android/play/core/integrity/IntegrityManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers, Play Integrity IntegrityManager API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "sentry-android-source",
+      "publisher": "Sentry",
+      "url": "https://github.com/getsentry/sentry-java/blob/e9cae118d58922ff40cc8c90251e6c1d48b1cab5/sentry-android-core/src/main/java/io/sentry/android/core/SentryAndroid.java",
+      "upstream_revision": "8.66.0 / e9cae118d58922ff40cc8c90251e6c1d48b1cab5",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/getsentry/sentry-java/blob/e9cae118d58922ff40cc8c90251e6c1d48b1cab5/LICENSE",
+      "covered_material": "source signatures",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Sentry, sentry-java 8.66.0, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "b88b8f7c606cf2f0c142abbd27ad4dde8a1b7da82a1cafae2825ab29cec83f4a",
+      "hash_subject": "sentry-android-core/src/main/java/io/sentry/android/core/SentryAndroid.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "segment-android-source",
+      "publisher": "Segment",
+      "url": "https://github.com/segmentio/analytics-android/blob/5b12a7adbe3690ae51311c95c5dc1a24ec6bd809/analytics/src/main/java/com/segment/analytics/Analytics.java",
+      "upstream_revision": "4.11.3 / 5b12a7adbe3690ae51311c95c5dc1a24ec6bd809",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/segmentio/analytics-android/blob/5b12a7adbe3690ae51311c95c5dc1a24ec6bd809/LICENSE.md",
+      "covered_material": "source signatures",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Segment, analytics-android 4.11.3, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "0d685b1f05835064ef277373082cad05122b7329056004612c779e99a68c3516",
+      "hash_subject": "analytics/src/main/java/com/segment/analytics/Analytics.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "easyprivacy-adjust-domain",
+      "publisher": "EasyList authors",
+      "url": "https://github.com/easylist/easylist/blob/e80227af7fc054353d62385c465c49a40e2e58b1/easyprivacy/easyprivacy_thirdparty.txt",
+      "upstream_revision": "e80227af7fc054353d62385c465c49a40e2e58b1",
+      "license_spdx": "GPL-3.0-or-later OR CC-BY-SA-3.0",
+      "license_url": "https://easylist.to/pages/licence.html",
+      "covered_material": "one host filter rule",
+      "redistribution_decision": "attribution_required",
+      "attribution": "The EasyList authors, EasyPrivacy third-party list, dual-licensed GPL-3.0-or-later or CC-BY-SA-3.0.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "7b71ec98acfebee27d8c8feed1c856341ed7c7611f49b09365e92734de532411",
+      "hash_subject": "easyprivacy/easyprivacy_thirdparty.txt",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "rks-68-method-reference",
+      "publisher": "RKS Global",
+      "url": "https://files.rks.global/russian_apps_search_for_vpn_ru.pdf",
+      "upstream_revision": "public method PDF checked 2026-12-01; 68 checks across 12 groups",
+      "license_spdx": "LicenseRef-Reference-Only",
+      "license_url": null,
+      "covered_material": "bibliographic reference only",
+      "redistribution_decision": "reference_only",
+      "attribution": "RKS Global, Russian applications and VPN checks, method PDF.",
+      "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
+    },
+    {
+      "id": "localmess-study-reference",
+      "publisher": "USENIX Security 2026 authors",
+      "url": "https://www.usenix.org/conference/usenixsecurity26/presentation/vlummens",
+      "upstream_revision": "USENIX Security 2026 paper and 2025 disclosure status",
+      "license_spdx": "LicenseRef-Reference-Only",
+      "license_url": null,
+      "covered_material": "bibliographic reference only",
+      "redistribution_decision": "reference_only",
+      "attribution": "USENIX Security 2026, Bridges to Self / LocalMess study.",
+      "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
+    },
+    {
+      "id": "segment-android-status",
+      "publisher": "Segment",
+      "url": "https://github.com/segmentio/analytics-android/blob/58d74728ad6a3f47ced995932e31a13a356a76f4/README.md",
+      "upstream_revision": "58d74728ad6a3f47ced995932e31a13a356a76f4",
+      "fetched_at": "2026-12-01",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/segmentio/analytics-android/blob/58d74728ad6a3f47ced995932e31a13a356a76f4/LICENSE.md",
+      "covered_material": "SDK lifecycle status statement",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Segment, analytics-android README at the pinned repository revision, MIT.",
+      "artifact_sha256": "9d18e0251b17b5bd41174b93114ebbf377d0d4619d0f53938877ace5a1ea4ae8",
+      "hash_subject": "README.md",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    }
+  ],
+  "categories": [
+    {
+      "id": "ads",
+      "label": "Advertising and ad identifiers",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "trackers",
+      "label": "Tracker-list candidates",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "analytics",
+      "label": "Product analytics",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "telemetry",
+      "label": "Crash and diagnostic telemetry",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "anti_fraud_integrity",
+      "label": "Integrity and anti-analysis signals",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "fingerprinting",
+      "label": "Device identifiers and fingerprint inputs",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "vpn_proxy_tor",
+      "label": "VPN, proxy and Tor-related API signals",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "system_api",
+      "label": "Android system APIs and data categories",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "localmess_historical",
+      "label": "Historical LocalMess/cross-context signals",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    }
+  ],
+  "data_categories": [
+    {
+      "id": "advertising_identifier",
+      "label": "Advertising identifier",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "app_events",
+      "label": "App events and user properties",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "diagnostic_events",
+      "label": "Crash and diagnostic events",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "device_identifier",
+      "label": "Device-scoped or persistent identifier",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "device_build_properties",
+      "label": "Device/build properties",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "integrity_attestation",
+      "label": "App/device integrity attestation",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "location",
+      "label": "Location",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "package_inventory",
+      "label": "Installed package inventory",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "sensor_inventory",
+      "label": "Sensor inventory",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "microphone",
+      "label": "Microphone capture API",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "network_configuration",
+      "label": "VPN/proxy network configuration",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "contacts",
+      "label": "Contacts",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "sms",
+      "label": "SMS and messaging content",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "files_media",
+      "label": "Files and media metadata/content",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "camera",
+      "label": "Camera capture",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "accessibility",
+      "label": "Accessibility service content/actions",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "clipboard",
+      "label": "Clipboard content",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "calendar",
+      "label": "Calendar entries",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    },
+    {
+      "id": "call_log",
+      "label": "Call history",
+      "derivation": "AppPrism-original taxonomy",
+      "license_spdx": "GPL-3.0-or-later"
+    }
+  ],
+  "rks_method": {
+    "id": "rks.global.method.68.v1",
+    "source_id": "rks-68-method-reference",
+    "check_count": 68,
+    "named_check_count": 0,
+    "groups": [
+      {
+        "id": "rks68.group.01.package_inventory",
+        "check_count": 6,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.02.vpn_proxy_tor",
+        "check_count": 7,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.03.identifiers_fingerprinting",
+        "check_count": 7,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.04.geolocation",
+        "check_count": 5,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.05.network_telemetry",
+        "check_count": 5,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.06.contacts_sms_files",
+        "check_count": 6,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.07.behavioral_analytics",
+        "check_count": 6,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.08.audio_video",
+        "check_count": 4,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.09.hidden_transmission",
+        "check_count": 6,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.10.anti_analysis_root_instrumentation",
+        "check_count": 5,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.11.legal_context",
+        "check_count": 4,
+        "named_check_ids": []
+      },
+      {
+        "id": "rks68.group.12.persistence",
+        "check_count": 7,
+        "named_check_ids": []
+      }
+    ],
+    "limitations": "Category counts are reproduced as method coverage metadata only. Individual RKS check definitions are not included or claimed as implemented."
+  },
+  "historical_references": [
+    {
+      "id": "ministry-vpn-methodology",
+      "status": "unverified",
+      "category_id": "vpn_proxy_tor",
+      "source_ids": [],
+      "limitations": "No primary Ministry methodology source was verified in this source review; no Ministry-specific check is implemented."
+    },
+    {
+      "id": "localmess-cross-context",
+      "status": "historical_reference_only",
+      "category_id": "localmess_historical",
+      "signal_families": [
+        "localhost-http",
+        "localhost-websocket",
+        "webrtc-stun-turn",
+        "mdns-local",
+        "ipv6-candidate-discovery",
+        "web-to-app-local-bridge"
+      ],
+      "limitations": "These protocol names are research context only. A matching API or string does not establish a LocalMess flow or current prevalence.",
+      "source_ids": [
+        "localmess-study-reference"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "sdk.google_mobile_ads.ad_view",
+      "category_id": "ads",
+      "data_categories": [],
+      "claim": "Google Mobile Ads AdView class signature is present.",
+      "match": {
+        "kind": "class_exact",
+        "pattern": "com.google.android.gms.ads.AdView"
+      },
+      "evidence_tier": "E0",
+      "confidence": "medium",
+      "confidence_rationale": "Exact vendor API class name from the official AdMob reference.",
+      "source_ids": [
+        "google-mobile-ads-adview"
+      ],
+      "limitations": "Class presence does not prove that an ad was loaded or shown, nor that data was transmitted."
+    },
+    {
+      "id": "api.ads.advertising_id",
+      "category_id": "ads",
+      "data_categories": [
+        "advertising_identifier"
+      ],
+      "claim": "Callsite references AdvertisingIdClient.getAdvertisingIdInfo.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.google.android.gms.ads.identifier.AdvertisingIdClient#getAdvertisingIdInfo(android.content.Context)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact API symbol documented for retrieving the user-resettable advertising ID.",
+      "source_ids": [
+        "android-ad-id-api"
+      ],
+      "limitations": "A static callsite does not prove execution, identifier value, or transmission."
+    },
+    {
+      "id": "sdk.firebase_analytics.log_event",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references FirebaseAnalytics.logEvent.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.google.firebase.analytics.FirebaseAnalytics#logEvent(java.lang.String,android.os.Bundle)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Official API reference defines this method as logging an app event.",
+      "source_ids": [
+        "firebase-analytics-api"
+      ],
+      "limitations": "A static callsite does not prove execution, collected event values, network transfer, or recipient."
+    },
+    {
+      "id": "sdk.sentry_android.init",
+      "category_id": "telemetry",
+      "data_categories": [
+        "diagnostic_events"
+      ],
+      "claim": "Sentry Android initialization callsite is present.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.sentry.android.core.SentryAndroid#init(android.content.Context)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public method signature verified in Sentry Android source at the pinned release.",
+      "source_ids": [
+        "sentry-android-source"
+      ],
+      "limitations": "Initialization reference does not prove capture, collection settings, transmission, or a specific destination."
+    },
+    {
+      "id": "sdk.segment_android.track",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Segment Analytics.track callsite is present.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.segment.analytics.Analytics#track(java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public method signature verified in analytics-android 4.11.3 source.",
+      "source_ids": [
+        "segment-android-source",
+        "segment-android-status"
+      ],
+      "tested_version_range": {
+        "min_inclusive": "4.11.3",
+        "max_exclusive": "4.11.4"
+      },
+      "limitations": "Segment announced Android SDK end-of-support in March 2026. A static callsite does not prove event values or transfer."
+    },
+    {
+      "id": "domain.easyprivacy.adjust_app",
+      "category_id": "trackers",
+      "data_categories": [],
+      "claim": "Host is listed in EasyPrivacy as a third-party endpoint candidate.",
+      "match": {
+        "kind": "domain_subdomain",
+        "pattern": "app.adjust.com"
+      },
+      "evidence_tier": "E0",
+      "confidence": "low",
+      "confidence_rationale": "Exact host rule is present in the pinned EasyPrivacy third-party list.",
+      "source_ids": [
+        "easyprivacy-adjust-domain"
+      ],
+      "source_rule": "||app.adjust.com^$third-party",
+      "limitations": "A static host string is not app behavior. EasyPrivacy's third-party browser-filter context does not prove that this app connects to this host."
+    },
+    {
+      "id": "api.telephony.get_imei",
+      "category_id": "fingerprinting",
+      "data_categories": [
+        "device_identifier"
+      ],
+      "claim": "Callsite references TelephonyManager.getImei.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.telephony.TelephonyManager#getImei()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Official API reference identifies this method as returning the IMEI and documents API/permission restrictions.",
+      "source_ids": [
+        "aosp-telephony"
+      ],
+      "limitations": "A callsite does not establish access success. API restrictions and privileged roles apply; permission presence alone is not a match.",
+      "android_api_min": 26
+    },
+    {
+      "id": "api.settings.android_id",
+      "category_id": "fingerprinting",
+      "data_categories": [
+        "device_identifier"
+      ],
+      "claim": "Reference to Settings.Secure.ANDROID_ID is present.",
+      "match": {
+        "kind": "field_exact",
+        "pattern": "android.provider.Settings.Secure#ANDROID_ID"
+      },
+      "evidence_tier": "E0",
+      "confidence": "medium",
+      "confidence_rationale": "Official API reference describes the identifier's app-signing-key, user, and device scope on Android 8.0 and later.",
+      "source_ids": [
+        "aosp-settings-secure"
+      ],
+      "limitations": "A field reference does not prove that a value was read, retained, or transmitted.",
+      "android_api_min": 3
+    },
+    {
+      "id": "api.build.fingerprint",
+      "category_id": "fingerprinting",
+      "data_categories": [
+        "device_build_properties"
+      ],
+      "claim": "Reference to the Android build fingerprint property is present.",
+      "match": {
+        "kind": "field_exact",
+        "pattern": "android.os.Build#FINGERPRINT"
+      },
+      "evidence_tier": "E0",
+      "confidence": "low",
+      "confidence_rationale": "This system property can support device/build classification, but is commonly used for compatibility and diagnostics.",
+      "source_ids": [
+        "aosp-build"
+      ],
+      "limitations": "This is not evidence of fingerprinting intent or user tracking.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.integrity.play_token",
+      "category_id": "anti_fraud_integrity",
+      "data_categories": [
+        "integrity_attestation"
+      ],
+      "claim": "Callsite references the Play Integrity token request API.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.google.android.play.core.integrity.IntegrityManager#requestIntegrityToken(com.google.android.play.core.integrity.IntegrityTokenRequest)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Official reference describes a request for integrity-related information; the application purpose is not specified.",
+      "source_ids": [
+        "play-integrity-api"
+      ],
+      "limitations": "A callsite does not prove a verdict, server validation, fraud detection, or user tracking."
+    },
+    {
+      "id": "api.debugger.connected",
+      "category_id": "anti_fraud_integrity",
+      "data_categories": [],
+      "claim": "Callsite references Debug.isDebuggerConnected.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.os.Debug#isDebuggerConnected()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "low",
+      "confidence_rationale": "The API reports debugger state and may be used for diagnostics or anti-analysis.",
+      "source_ids": [
+        "aosp-debug"
+      ],
+      "limitations": "A callsite does not show why the app checks debugger state or that the check ran.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.network.vpn_transport_constant",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Reference to NetworkCapabilities.TRANSPORT_VPN is present.",
+      "match": {
+        "kind": "field_exact",
+        "pattern": "android.net.NetworkCapabilities#TRANSPORT_VPN"
+      },
+      "evidence_tier": "E0",
+      "confidence": "low",
+      "confidence_rationale": "The constant denotes a VPN transport, but the code may use it for configuration or compatibility.",
+      "source_ids": [
+        "aosp-network-capabilities"
+      ],
+      "limitations": "Constant presence alone does not establish a VPN check, block, or restriction.",
+      "android_api_min": 21
+    },
+    {
+      "id": "api.network.vpn_transport_query",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Callsite references NetworkCapabilities.hasTransport.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.net.NetworkCapabilities#hasTransport(int)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "low",
+      "confidence_rationale": "This generic method tests one of several transport types; it is VPN-related only if linked to TRANSPORT_VPN in code analysis.",
+      "source_ids": [
+        "aosp-network-capabilities"
+      ],
+      "limitations": "The method reference alone does not identify which transport is tested or establish a VPN check.",
+      "android_api_min": 21
+    },
+    {
+      "id": "api.network.not_vpn_capability",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Reference to NetworkCapabilities.NET_CAPABILITY_NOT_VPN is present.",
+      "match": {
+        "kind": "field_exact",
+        "pattern": "android.net.NetworkCapabilities#NET_CAPABILITY_NOT_VPN"
+      },
+      "evidence_tier": "E0",
+      "confidence": "low",
+      "confidence_rationale": "The documented capability denotes a non-VPN network, but the reference may be declarative or compatibility code.",
+      "source_ids": [
+        "aosp-network-capabilities"
+      ],
+      "limitations": "Reference presence does not prove a runtime network observation or access restriction.",
+      "android_api_min": 21
+    },
+    {
+      "id": "api.proxy_info.host",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Callsite references ProxyInfo.getHost.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.net.ProxyInfo#getHost()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "low",
+      "confidence_rationale": "The API returns the configured direct proxy host; reading proxy settings can also support ordinary networking.",
+      "source_ids": [
+        "aosp-proxy-info"
+      ],
+      "limitations": "A callsite does not prove a proxy was configured or that the app restricted access.",
+      "android_api_min": 21
+    },
+    {
+      "id": "api.location.last_known",
+      "category_id": "system_api",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references LocationManager.getLastKnownLocation.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.location.LocationManager#getLastKnownLocation(java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API method name and location return semantics are documented.",
+      "source_ids": [
+        "aosp-location"
+      ],
+      "limitations": "A callsite does not prove a location value was available, read, or transmitted.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.packages.installed_packages",
+      "category_id": "system_api",
+      "data_categories": [
+        "package_inventory"
+      ],
+      "claim": "Callsite references PackageManager.getInstalledPackages.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.content.pm.PackageManager#getInstalledPackages(int)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API method reference; package visibility restrictions can limit results.",
+      "source_ids": [
+        "aosp-package-manager"
+      ],
+      "limitations": "A callsite does not prove results were returned or transmitted; package-visibility policy applies.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.sensors.list",
+      "category_id": "system_api",
+      "data_categories": [
+        "sensor_inventory"
+      ],
+      "claim": "Callsite references SensorManager.getSensorList.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.hardware.SensorManager#getSensorList(int)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API method reference for enumerating sensors of a requested type.",
+      "source_ids": [
+        "aosp-sensor-manager"
+      ],
+      "limitations": "A callsite does not prove a sensor was accessed or readings were collected.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.audio.start_recording",
+      "category_id": "system_api",
+      "data_categories": [
+        "microphone"
+      ],
+      "claim": "Callsite references AudioRecord.startRecording.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.media.AudioRecord#startRecording()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API method reference for starting an AudioRecord recording session.",
+      "source_ids": [
+        "aosp-audio-record"
+      ],
+      "limitations": "A static callsite does not prove permission grant, successful recording, or audio transfer.",
+      "android_api_min": 1
+    }
+  ]
+}
