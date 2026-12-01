@@ -85,6 +85,8 @@
 **Interfaces:**
 - `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
 - Each job receives read-only input, a fresh writable job directory, minimal environment, no inherited credentials/SSH/home, deny-by-default network, process-group timeout/termination, file/output caps.
+- `appprism open` creates a one-time 256-bit bootstrap secret held in process memory and opens `http://127.0.0.1:<port>/#<secret>`; same-origin UI consumes/removes the fragment and exchanges it once for an in-memory bearer token. No token is stored in SQLite, URLs after bootstrap, logs, or referrers.
+- API rejects unexpected Host/Origin, requires bearer token for reads and mutations, checks same-origin on state-changing requests, sends restrictive CSP, and never accepts arbitrary caller-provided URLs/ports.
 
 - [ ] Target macOS 15+ arm64 and run policy tests on macOS 15 CI before making that floor public. Write containment tests proving read-only input, no write outside job dir, no outbound socket/DNS, no access to a sentinel home secret, hostile symlink/path escape, timeout and cleanup. Use only owned helper executables.
 - [ ] Write local-service attack tests for hostile Host headers, DNS rebinding to loopback, browser Origin mismatch, CSRF, one-time token bootstrap/reuse, content security policy and requests to arbitrary local ports; require same-origin UI and no permissive CORS. Bind only `127.0.0.1`, never wildcard/IPv6 unspecified; serve UI and API on one origin.
