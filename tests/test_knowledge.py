@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.6"
+    assert pack.version == "1.0.7"
     assert {
         "ads",
         "trackers",
@@ -109,7 +109,7 @@ def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
 
     changed = pack.raw
-    changed["version"] = "1.0.7"
+    changed["version"] = "1.0.8"
     assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
 
 
@@ -348,6 +348,137 @@ def test_appmetrica_rules_reject_similar_classes_and_unrelated_overloads():
     )
 
     assert findings == ()
+
+
+def test_adjust_rules_cover_exact_init_event_revenue_parameters_and_external_id():
+    observations = [
+        Observation(
+            "method",
+            "com.adjust.sdk.Adjust#initSdk(com.adjust.sdk.AdjustConfig)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.adjust.sdk.Adjust#trackEvent(com.adjust.sdk.AdjustEvent)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.adjust.sdk.AdjustEvent#setRevenue(double,java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.adjust.sdk.AdjustEvent#addCallbackParameter(java.lang.String,java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.adjust.sdk.AdjustConfig#setExternalDeviceId(java.lang.String)",
+            "E1",
+        ),
+    ]
+
+    findings = evaluate(load_core_pack(), observations)
+
+    assert [finding.rule_id for finding in findings] == [
+        "sdk.adjust.init",
+        "sdk.adjust.track_event",
+        "sdk.adjust.event_revenue",
+        "sdk.adjust.event_callback_parameter",
+        "sdk.adjust.external_device_id",
+    ]
+    assert all(finding.evidence_tier == "E1" for finding in findings)
+    assert findings[0].category_id == "analytics"
+    assert findings[1].data_categories == ("app_events",)
+    assert findings[2].category_id == "ads"
+    assert findings[2].data_categories == ()
+    assert findings[3].data_categories == ()
+    assert findings[4].data_categories == ("device_identifier",)
+    assert all(finding.status == "candidate" for finding in findings)
+    assert all(finding.evidence_tier != "E3" for finding in findings)
+    assert "does not prove" in findings[1].limitations
+    assert "value" in findings[2].limitations
+    assert "custom external device ID" in findings[4].limitations
+
+
+def test_adjust_rules_reject_similar_class_overload_and_string_only_observations():
+    findings = evaluate(
+        load_core_pack(),
+        [
+            Observation(
+                "method",
+                "com.example.adjust.Adjust#trackEvent(com.adjust.sdk.AdjustEvent)",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "com.adjust.sdk.Adjust#trackEvent(java.lang.String)",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "com.adjust.sdk.AdjustEvent#setRevenue(int,java.lang.String)",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "com.adjust.sdk.AdjustConfig#setExternalDeviceId()",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "com.adjust.sdk.AdjustConfig#disableDeviceIdsReading()",
+                "E1",
+            ),
+            Observation("string", "Adjust#trackEvent(AdjustEvent)", "E0"),
+        ],
+    )
+
+    assert findings == ()
+
+
+def test_adjust_source_provenance_pins_files_hashes_and_mit_license():
+    pack = load_core_pack()
+    sources = {
+        source["id"]: source
+        for source in pack.raw["sources"]
+        if source["id"].startswith("adjust-android-")
+    }
+
+    assert set(sources) == {
+        "adjust-android-api",
+        "adjust-android-config-api",
+        "adjust-android-event-api",
+    }
+    expected_hashes = {
+        "adjust-android-api": (
+            "613fec88b932707bae043656b43b671454d56d83771507a8b21e4ad3589db86f"
+        ),
+        "adjust-android-config-api": (
+            "6e902c672e4e342b7a3e2031f365c4467b4725ffc7290a5880906d3f9323c9c6"
+        ),
+        "adjust-android-event-api": (
+            "cc5a91b32787a9a966a44df8f1b379b45bcb2eb4443b322af7ee32960f0fd187"
+        ),
+    }
+    for source_id, source in sources.items():
+        assert source["license_spdx"] == "MIT"
+        assert source["upstream_revision"] == (
+            "Adjust Android SDK v5.8.0; commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62"
+        )
+        assert source["artifact_sha256"] == expected_hashes[source_id]
+        assert source["hash_method"] == "SHA-256 of exact file bytes at pinned revision"
+        assert "b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62" in source["url"]
+        assert source["license_spdx"] == "MIT"
+        assert source["license_artifact_sha256"] == (
+            "bd246ff98dbf942d71409648795bac922f5b64b71026ab5a3a7ebadd97478401"
+        )
+        assert source["license_hash_subject"] == "LICENSE"
+        assert (
+            source["license_hash_method"]
+            == "SHA-256 of exact file bytes at pinned revision"
+        )
 
 
 def test_new_exact_rules_reject_similar_unrelated_and_overload_observations():
