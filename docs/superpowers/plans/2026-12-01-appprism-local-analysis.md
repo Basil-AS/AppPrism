@@ -4,7 +4,7 @@
 
 **Goal:** Deliver a usable macOS-first local browser app for private APK import, reproducible static analysis, evidence review, batch operation, and version/app comparisons.
 
-**Architecture:** A single local Python service owns SQLite/content storage, bounded worker jobs, the knowledge pack, and a loopback-only API. A compiled React/TypeScript browser UI talks only to that service. Parsers run in a macOS sandbox profile with deny-network and bounded file/resource access; analyzer adapters normalize immutable evidence records. MobSF/Quark/JADX are optional pinned workers and do not determine the main UI's verdict.
+**Architecture:** A single local Python service owns SQLite/content storage, bounded worker jobs, the knowledge pack, and a loopback-only API. A compiled React/TypeScript browser UI talks only to that service. Untrusted parsers run in a Linux VM/container with deny-network and bounded file/resource access; the macOS host mounts only an isolated job directory into the VM. Analyzer adapters normalize immutable evidence records. MobSF/Quark/JADX are optional pinned workers and do not determine the main UI's verdict.
 
 **Tech Stack:** Python 3.13, FastAPI/Uvicorn, SQLite/FTS, Pydantic, React/TypeScript/Vite, pytest/Ruff, Vitest/Testing Library, GitHub Actions.
 
@@ -104,12 +104,13 @@ This task has two independently testable deliverables. Browser/API security does
 **Contract:**
 - `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
 - A worker sees a read-only input, a fresh job output area, minimal environment, no inherited credentials/SSH/home, deny-by-default network and DNS, bounded processes/output/files/time, and explicit cleanup.
-- Compare Seatbelt, an App Sandbox helper, and a Linux container/VM on macOS 15 arm64 plus current developer macOS. Select the simplest boundary that passes the same adversarial gates; do not keep Seatbelt by default or exclude VM/container solely because it adds setup.
+- Spike outcomes: Seatbelt deny-default crashed on macOS 27 and its permissive profile failed the outside-write boundary; a basic App Sandbox helper denied the required fixture/job paths without a broker. Colima/VZ passed owned filesystem, network/DNS, symlink, resource-cap, one-second timeout, child-process cleanup, and narrow-mount persistence probes on macOS 27; Apple's container CLI passed locally but is not a macOS 15 candidate because its networking support is unavailable there. These are local-host facts, not macOS 15 CI proof. See [`docs/research/parser-isolation-spike.md`](../../research/parser-isolation-spike.md).
+- Implement Colima/VZ as the macOS 15+ candidate behind a worker-runtime interface. Pin runtime/image versions and digests, mount only a dedicated per-job root (never the user's home), give the APK input a read-only mount and output a separate bounded writable mount, deny worker network, drop capabilities, set memory/CPU/PID/file/open-file limits, and use an outer supervisor that kills descendants and force-removes the named guest/container on timeout or cancellation. Keep analysis disabled until the macOS 15 CI smoke gate and adversarial cleanup tests pass.
 
 - [ ] Write owned-helper tests for input read, job-only writes, home/SSH/Git sentinel reads, outside writes, socket/DNS, symlink/path escape, uncontrolled descendants, timeout, output cap and cleanup.
-- [ ] Measure setup/runtime overhead for Seatbelt, App Sandbox helper, and available container/VM options. Inspect installed runtimes first; install or configure a local option for a real smoke test where feasible.
-- [ ] Run negative controls with an intentionally permissive boundary to prove the tests detect access, then run each candidate on macOS 15 CI and current macOS.
-- [ ] If a macOS-native option fails, keep it rejected and continue with a container/VM prototype. Do not execute APK-aware code outside a boundary that passes the gates; this must not block API, knowledge, source, UI and fixture work.
+- [ ] Add a pinned Colima/VZ setup and worker supervisor with unique job names, timeout/cancellation, capped output, descendant cleanup and a postcondition that no guest remains; keep runtime installation/setup explicit.
+- [ ] Run positive and negative owned-helper controls on macOS 15 arm64 CI and current macOS: input read succeeds/input write fails; job output succeeds/outside writes and home/SSH/Git sentinel reads fail; DNS/TCP fail; symlink escape fails; memory/CPU/PID/file/open-file limits hold; timeout and cancellation leave no guest or descendants.
+- [ ] Preserve Seatbelt/App Sandbox rejection as measured alternatives. Continue API, knowledge, source, UI and fixture work independently while the CI gate is pending; do not run APK-aware code outside the VM/container that passes the gates.
 - [ ] Document only the measured boundary and its limits; keep analysis unavailable for any unproven worker path.
 - [ ] Commit a gate result and selected implementation (or a precise, evidence-backed platform limitation) before running analyzers on downloaded APKs.
 
