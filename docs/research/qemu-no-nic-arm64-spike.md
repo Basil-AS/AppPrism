@@ -1,8 +1,11 @@
 # QEMU ARM64 no-NIC isolation spike
 
-**Date:** 2026-12-01  
-**Host:** Apple Silicon macOS 27  
-**QEMU:** 11.1.4, TCG, `thread=single`  
+**Date:** 2026-12-01
+
+**Host:** Apple Silicon macOS 27
+
+**QEMU:** 11.1.4, TCG, `thread=single`
+
 **Guest:** Alpine Linux 3.24.4 netboot, ARM64, kernel `6.18.60-0-virt`
 
 ## Observed result
