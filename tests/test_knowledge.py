@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.2"
+    assert pack.version == "1.0.3"
     assert {
         "ads",
         "trackers",
@@ -39,6 +39,19 @@ def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     } <= {item["id"] for item in pack.raw["data_categories"]}
 
 
+def test_rks_method_reference_records_license_and_does_not_claim_coverage():
+    pack = load_core_pack()
+    source = next(
+        item for item in pack.raw["sources"] if item["id"] == "rks-68-method-reference"
+    )
+
+    assert source["license_spdx"] == "CC-BY-SA-4.0"
+    assert source["license_url"] == "https://creativecommons.org/licenses/by-sa/4.0/"
+    assert source["redistribution_decision"] == "reference_only"
+    assert pack.rks_check_count == 68
+    assert pack.rks_named_check_count == 0
+
+
 def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     pack = load_core_pack()
 
@@ -48,7 +61,7 @@ def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
 
     changed = pack.raw
-    changed["version"] = "1.0.3"
+    changed["version"] = "1.0.4"
     assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
 
 
