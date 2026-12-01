@@ -2,15 +2,17 @@
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import threading
 from urllib.parse import urlsplit
 
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_LOGGER = logging.getLogger(__name__)
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 _SECURITY_HEADERS = {
     b"content-security-policy": (
@@ -112,9 +114,12 @@ class LocalApiSecurityMiddleware:
 
         path = scope.get("path", "")
         is_api = path == "/api" or path.startswith("/api/")
+        response_started = False
 
         async def send_with_security_headers(message: Message) -> None:
+            nonlocal response_started
             if message["type"] == "http.response.start":
+                response_started = True
                 headers = list(message.get("headers", []))
                 replacements = dict(_SECURITY_HEADERS)
                 if is_api:
@@ -166,4 +171,11 @@ class LocalApiSecurityMiddleware:
                 await reject(401, "Authentication required")
                 return
 
-        await self.app(scope, receive, send_with_security_headers)
+        try:
+            await self.app(scope, receive, send_with_security_headers)
+        except Exception:
+            _LOGGER.exception("Unhandled local service error")
+            if response_started:
+                raise
+            response = PlainTextResponse("Internal Server Error", status_code=500)
+            await response(scope, receive, send_with_security_headers)

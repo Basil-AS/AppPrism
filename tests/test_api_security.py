@@ -22,8 +22,9 @@ def client(app):
 
 
 class ApiClient:
-    def __init__(self, app):
+    def __init__(self, app, *, raise_app_exceptions=True):
         self.app = app
+        self.raise_app_exceptions = raise_app_exceptions
 
     def get(self, path, *, headers=None):
         return self._request("GET", path, headers=headers)
@@ -34,7 +35,9 @@ class ApiClient:
     def _request(self, method, path, *, headers=None):
         async def send():
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=self.app),
+                transport=httpx.ASGITransport(
+                    app=self.app, raise_app_exceptions=self.raise_app_exceptions
+                ),
                 base_url=ORIGIN,
             ) as client:
                 return await client.request(method, path, headers=headers)
@@ -156,6 +159,22 @@ def test_security_headers_are_present_without_permissive_cors(client):
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_unhandled_api_error_keeps_security_headers(app):
+    @app.get("/api/fail")
+    def fail():
+        raise RuntimeError("internal detail must not reach the caller")
+
+    app.router.routes.insert(0, app.router.routes.pop())
+    client = ApiClient(app, raise_app_exceptions=False)
+    token = exchange(client).json()["access_token"]
+    response = client.get("/api/fail", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    assert response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_api_rejects_missing_bootstrap_without_creating_a_session():
