@@ -122,7 +122,9 @@ def _validate_infos(infos: list[ZipInfo]) -> None:
     declared_total = 0
     for info in infos:
         safe_name = _safe_member_path(info.filename)
-        key = safe_name.casefold()
+        # ZIP paths are case-sensitive. Members are staged under generated names,
+        # so case-distinct Android resource entries cannot collide on disk.
+        key = safe_name
         if key in seen:
             raise ArtifactImportError(
                 f"archive has a duplicate member path: {safe_name}"
