@@ -134,8 +134,9 @@ def test_valid_same_origin_authenticated_mutation_reaches_route(client):
         "/api/private",
         headers={"Origin": ORIGIN, "Authorization": f"Bearer {token}"},
     )
-    # There is no application mutation route yet; the static mount returns 405.
-    assert response.status_code == 405
+    # There is no application mutation route yet. The downstream response is
+    # 404 without built UI assets and 405 when the static mount is present.
+    assert response.status_code in {404, 405}
 
 
 def test_wrong_origin_safe_request_and_hostile_referrer_are_rejected(client):
