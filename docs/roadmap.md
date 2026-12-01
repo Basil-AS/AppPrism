@@ -14,7 +14,7 @@
 
 ## Current baseline
 
-Shipped to develop: local authenticated browser service, private SHA-256 catalog/import and container inventory, F-Droid signed-index search/version/download, core-v1 1.0.7 (49 rules). Still missing production worker, APK signature verification and package/split identity, static analysis/jobs/evidence, comparisons and reports. The research corpus includes incomplete multi-APK builds; see [summary](research/privacy-corpus-static.md). RKS 68 checks/12 categories are a thematic reference, not 68 implemented checks.
+Shipped to develop: local authenticated browser service, private SHA-256 catalog/import and container inventory, F-Droid signed-index search/version/download, core-v1 1.0.7 (49 rules). Still missing production worker, APK signature verification and package/split identity, static analysis/jobs/evidence, comparisons and reports. The research corpora include incomplete multi-APK builds, later arrival of three matching base candidates, first-party telemetry and protected/opaque code; see [first summary](research/privacy-corpus-static.md) and [follow-up](research/privacy-corpus-static-batch2.md). RKS 68 checks/12 categories are a thematic reference, not 68 implemented checks.
 
 ## Validation and release policy
 
