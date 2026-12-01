@@ -1,6 +1,6 @@
 # Поиск, архив, анализ и сравнение версий
 
-**Статус:** предложенный pipeline для архитектурного review. Подробный source catalog и ограничения — [`docs/research/landscape.md`](../research/landscape.md).
+**Статус:** спецификация pipeline к реализации. Фактические smoke результаты магазинов и четырёх downloader repos — [`docs/research/source-capability-matrix.md`](../research/source-capability-matrix.md).
 
 ## Единый каталог и поиск
 
@@ -48,6 +48,18 @@ Package formats: APK is a single installable package; APKS/XAPK/APKM may represe
 6. Optional tool adapters (MobSF, Androguard, JADX, Quark, LIEF); normalize warnings/results without converting upstream labels into AppPrism facts.
 7. Persist each tool's raw output hash + normalized evidence. Report parser crashes/timeouts as incomplete scan.
 
+### Профили запуска
+
+Профили являются конечными наборами действий, а не уровнями «безопасно/опасно» и не обещанием полноты. Конкретный быстрый parser и дополнительные tools выбираются по воспроизводимому spike на одном и том же APK и fixture suite; не запускать дублирующие инструменты без измеренной добавочной пользы.
+
+| Профиль | Состав | Ожидаемый результат | Цена / ограничения |
+|---|---|---|---|
+| **Quick** | Hash/container checks + ApkSleuth manifest, certificate, components и native metadata + Androguard class/string inventory + локальные deterministic KB fingerprints. | Package/permissions/components, candidate SDK/class/string matches и E0; domain/API gaps явно отражаются, если stage не найден/недоступен. | Smoke отдельных этапов: ApkSleuth 1.20 s / 82 MiB; Androguard 0.37 s / 186 MiB. Одна проба, sequential; packaged libmagic обязателен. Без полного callgraph/decompile/taint. |
+| **Standard** | Quick + MobSF static report с локальным закреплённым DB snapshot, deny-egress и отмеченными stale/unavailable threat-intel checks. Curated AppPrism rules остаются отдельно от MobSF score. | Шире manifest/API/domain/code findings; E0/E1 и E2 только по валидированному path evidence. | Smoke: 31.05 s / 434 MiB. MobSF пытался обновить Maltrail/URLhaus; если offline DB/config не подтверждены тестом, Standard показывает stage как unavailable/partial и не считает scan complete. |
+| **Deep** | Standard + явно выбранный Quark rule pack и/или JADX code navigation; taint/callgraph можно добавить только отдельным validated worker. | Дополнительные pattern/call sequences или source decompile для ручной проверки. | Smoke: Quark 7.48 s / 609 MiB; JADX 10.40 s / 2.38 GiB и 184 errors; ApkHound graph до 2.0 GiB. Каждый heavy worker opt-in с hard memory/time limits и отчётом частичного результата. |
+
+Фактические smoke цифры выше измерены на одном APK и не являются обещанием скорости или accuracy; подробности — [`../research/tool-spikes.md`](../research/tool-spikes.md). Каждый run закрепляет profile definition hash, фактически запущенные analyzer/version/configuration, resource limits и этапы `queued/running/completed/partial/failed/cancelled`. Отдельное включение/отключение этапа меняет config hash. Batch run ограничен числом/суммарным размером файлов и memory budget, показывает очередь/отмену/частичный сбой и не превращает один сбой в общий успех.
+
 All jobs use pinned tool profiles. A retry or analyzer update creates a new run, never overwrites an earlier result.
 
 ## Dynamic analysis and reproducibility
@@ -65,7 +77,7 @@ Controls: repeat same scenario, compare clean/no-VPN/VPN profiles where relevant
 
 ## Version comparison
 
-Compare exact artifacts/runs and show structural changes before privacy interpretation:
+Compare exact artifacts/runs across historical versions of one app and across different apps, while presenting identity and provenance separately. Cross-app comparison uses normalized signatures/claims and does not imply the apps are related. Show structural changes before privacy interpretation:
 
 - binary package/split SHA-256 and signer lineage;
 - package/version/SDK/manifest/permission/exported component delta;
@@ -76,6 +88,8 @@ Compare exact artifacts/runs and show structural changes before privacy interpre
 - performance/resource trace delta only under same Android image/workload/device profile.
 
 The UI must distinguish **new in artifact**, **newly detected after KB update**, **newly observed in scenario**, **removed**, **unchanged**, **not comparable**. Re-run historical APK on newer KB as an optional action and label the result as new analysis, not a change to the APK.
+
+Knowledge refresh schedules re-evaluation by dependency: a new SDK/domain/behavior pack reuses immutable parser outputs and re-runs only its matching rules; an analyzer/parser/model update invalidates only dependent stages; an Android framework model update invalidates relevant call-graph/taint stages. The new result is a new immutable run with a new KB/analyzer hash. Existing reports remain available and timeline marks `artifact unchanged / knowledge changed` separately from `artifact changed`.
 
 ## Throughput and cache
 

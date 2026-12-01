@@ -1,6 +1,6 @@
 # AppPrism platform: исследование и архитектурный дизайн
 
-**Статус:** draft for approval. Product implementation is explicitly out of scope until this design and its later implementation plan are approved.
+**Статус:** архитектурное решение для поэтапной реализации. Обновлено по фактическим tool/source spikes и user steering от 1 декабря 2026 г.; новый код ведётся по маленьким Gitflow PR с review и CI.
 
 ## Намерение
 
@@ -24,7 +24,7 @@ GUI варианты: Tauri + Python sidecar, браузерный UI локал
 
 Локальная служба принимает UI requests, управляет каталогом и bounded job scheduler. MVP поддерживает macOS и static-only analysis; Linux и dynamic execution — отдельные последующие этапы. Catalog adapters изолируют различия магазинов; ArtifactResolver понимает APK и container/split форматы; verifier сохраняет hash/signature results. Static workers получают immutable input hashes, pinned tools/config и resource/network policy. Нормализованные Evidence records остаются неизменяемыми и связаны с raw tool output hashes. SQLite хранит метаданные/поиск; бинарные артефакты и большие отчёты лежат в content-addressed local store; knowledge source files versioned in Git and compiled into local index.
 
-Предлагаемые основные integrations: Androguard/MobSF для static parsing/triage, JADX для analyst inspection, FlowDroid как optional taint worker, LIEF для native metadata. Frida/Perfetto dynamic/runtime feature не входят в MVP. Ни один инструмент не становится единственным источником истины; upstream license/coverage caveats вынесены в landscape doc. Пользователь разрешил использовать нужные проекты независимо от license family при выполнении условий лицензии/атрибуции; фактический способ linkage/distribution определяется отдельным compliance review.
+Фактические spikes отражены в [`docs/research/tool-spikes.md`](../../research/tool-spikes.md): ApkSleuth 0.1.0 оказался быстрым metadata candidate (1.20 s / 82 MiB), MobSF 4.6.9 дал наиболее широкий JSON (31.05 s / 434 MiB) при сетевом обновлении threat DB, Quark 26.11.1 дал rules/sequences с неоднозначным high-risk label, JADX 1.5.7 выдал manifest/code navigation при 184 decompile errors, ApkHound 0.3.0 graph path потребил >1.2–2.0 GiB, Androguard 5.0.0 имел parser/install friction. Это один APK smoke, не accuracy comparison. Решение: ограниченный Quick parser; MobSF как explicit pinned/isolated opt-in Standard/Deep worker после offline and containment controls; Quark/JADX — отдельные Deep capabilities; ApkHound graph не common path; accuracy assertions запрещены до benchmark corpus. Dynamic Frida/Perfetto/FlowDroid остаются более поздними этапами.
 
 ## Evidence и пользовательские формулировки
 
@@ -50,8 +50,8 @@ GUI варианты: Tauri + Python sidecar, браузерный UI локал
 - Проверить статический worker containment, installer/security boundary и browser local-service threat model на macOS.
 - Провести permissioned golden corpus spike и сравнить tool alternatives до фиксирования performance claims.
 - После согласования этого дизайна перейти к отдельному подробному implementation plan; не добавлять product code/scaffolding/dependencies до утверждения плана.
-- План CI/CD обязан включить PR checks, license/SBOM review, isolated fixtures, tagged release workflow и signed release artifacts; публичные CI не получают private APKs или user secrets.
+- План CI/CD включает PR checks, license/SBOM review, isolated fixtures, tagged release workflow, SHA-256 checksums и GitHub build attestations; Apple package signing/notarization применяется при наличии проверенных credentials. Публичные CI не получают private APKs или user secrets.
 
 ## Утверждение
 
-Это документ для архитектурного согласования. После утверждения следующий workflow шаг — подробный implementation plan с ветками, зависимостями, задачами, CI checks и acceptance criteria. Код продукта, project scaffolding и установка зависимостей до approval implementation plan не начинаются.
+Пользователь подтвердил общую архитектуру (macOS-first, local-first, browser UI, static-only MVP) и поручил продолжать автономно до стабильного продукта. Конкретный первый implementation plan с независимыми задачами, тестами и acceptance gates находится в [`../plans/2026-12-01-appprism-local-analysis.md`](../plans/2026-12-01-appprism-local-analysis.md). Первый статический релиз не считается финальной целью: дальше планируются KB/сравнение/разрешённые adapters, dynamic runner и полный release/security review. Политика агента и личный Gitflow workflow остаются локальными; в публичном repo находятся только CI/CD конфигурация проекта.

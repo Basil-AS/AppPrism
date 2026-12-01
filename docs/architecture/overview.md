@@ -1,6 +1,6 @@
 # AppPrism: архитектура и концепция интерфейса
 
-**Статус:** предложение к обсуждению, не утверждённая архитектура. Кабинетное исследование источников приведено в [`docs/research/landscape.md`](../research/landscape.md). Полноценная реализация не входит в эту фазу.
+**Статус:** целевая архитектура для реализации; согласованные продуктовые ограничения и независимые spikes внесены. Конкретный первый вертикальный релиз разбит в [`../superpowers/plans/2026-12-01-appprism-local-analysis.md`](../superpowers/plans/2026-12-01-appprism-local-analysis.md).
 
 ## Цель продукта
 
@@ -15,11 +15,12 @@ AppPrism — локально ориентированная платформа 
 - Локальный рабочий каталог приложений/версий с поиском по имени и package name.
 - Неизменяемое хранение оригинальных APK и split-наборов, dedup по SHA-256 и запись источника/подписи.
 - Быстрый воспроизводимый статический triage: package identity, manifest, permissions/components, DEX/SDK/domain/native признаки, версии инструментов.
-- Сравнение двух выбранных версий и отображение появления/исчезновения findings.
+- Сравнение нескольких исторических версий одного приложения и нормализованных findings разных приложений; показать, изменился ли APK, knowledge pack или analyzer.
+- Профили Quick, Standard и Deep, пакетная постановка/отмена задач и повторный анализ старых APK после обновления KB.
 - Модель доказательств с уровнями утверждения и переходом от finding к файлу, offset/callsite, трассе или сетевому событию.
 - Базовый пользовательский экспорт отчёта, исключающий APK, секреты и персональные/приватные трассы по умолчанию.
 - Локальная работа без обязательных платных API; внешние источники включаются отдельно и прозрачно.
-- Первая целевая ОС — macOS; Linux рассматривается следующим после проверки изоляции workers и упаковки. Браузерный UI доступен только локальной службе.
+- Первая целевая ОС — macOS 15+ arm64; Linux рассматривается следующим после проверки изоляции workers и упаковки. Браузерный UI доступен только локальной службе и не требует внешних шрифтов/CDN/телеметрии.
 
 ### Не входит в MVP
 
@@ -88,7 +89,7 @@ flowchart LR
   STORE --> REPORT[Report and version diff]
 ```
 
-Процесс сам по себе не является sandbox. Все APK parsers и анализаторы считаются attack surface; static-only MVP тоже обязан запускать их в unprivileged worker identity с read-only input, отдельной job-only writable directory, без home/secrets/SSH/Git/Docker sockets, deny-by-default egress, CPU/RAM/file-count/expanded-size/time limits, controlled subprocess tree, timeout kill и cleanup. Сначала проверить доступную на macOS sandbox/container boundary и её ограничения; Linux profile — следующий этап. Worker image/tool builds pinned and patched. IPC требует authenticated local API, strict Origin/CSRF policy, random per-run token, binding только к loopback, no user-controlled shell strings. Если поддерживаемая граница изоляции недоступна на целевой ОС, анализ недоверенных APK не запускается в этом режиме.
+Процесс сам по себе не является sandbox. Все APK parsers и анализаторы считаются attack surface; static-only MVP тоже обязан запускать их в unprivileged worker identity с read-only input, отдельной job-only writable directory, без home/secrets/SSH/Git/Docker sockets, deny-by-default egress, CPU/RAM/file-count/expanded-size/time limits, controlled subprocess tree, timeout kill и cleanup. Сначала проверить доступную на macOS sandbox/container boundary и её ограничения; Linux profile — следующий этап. Worker image/tool builds pinned and patched. Local API binds only to `127.0.0.1`, validates Host allowlist and same-origin Origin, uses one-time local token bootstrap, CSRF defenses and restrictive CSP, and never fetches caller-provided arbitrary URLs/ports. No wildcard CORS and no user-controlled shell strings. If supported containment cannot be demonstrated on the target OS, analysis of untrusted APKs stays disabled.
 
 Dynamic runner исключён из MVP. При добавлении нужен отдельный emulator worker и explicit opt-in network; он не должен запускать APK на пользовательском телефоне по умолчанию.
 
@@ -121,8 +122,8 @@ Dynamic runner исключён из MVP. При добавлении нужен
 2. **Добавить приложение:** поиск по имени/package name и вкладки источников; сравнение метаданных до скачивания; выбор версии, bundle и splits.
 3. **Overview:** краткая сводка с крупными статусами «обнаружено», «возможность», «статический путь», «наблюдалось»; ниже метод, confidence, пробелы покрытия и ссылка на доказательство.
 4. **Доказательства:** дерево package → SDK/component → source/sink → endpoint → runtime scenario; raw data по умолчанию свёрнуты и редактируются перед экспортом.
-5. **Версии:** timeline, side-by-side diff по permissions/components/SDKs/domains/callpaths/runtime events, фильтр «новое/исчезло/неизменно».
-6. **Сценарии:** настройки статического профиля и resource limits; dynamic scenario/device UI появится только после отдельного этапа.
+5. **Сравнение:** timeline исторических версий и cross-app diff по permissions/components/SDKs/domains/callpaths; отдельные метки для изменений APK, KB, analyzer и несопоставимых runs.
+6. **Сценарии и очередь:** Quick/Standard/Deep, пакетный запуск/отмена, resource limits и статус каждого элемента; dynamic scenario/device UI появится после отдельного этапа.
 7. **Источники:** лицензии, происхождение, freshness и ошибки каталогов/KB.
 
 ### Ключевые пользовательские пути
