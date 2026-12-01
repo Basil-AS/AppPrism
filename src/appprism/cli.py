@@ -22,6 +22,7 @@ from appprism.api import (
     create_catalog_router,
 )
 from appprism.api_security import ApiSecurityState, LocalApiSecurityMiddleware
+from appprism.fdroid import FdroidSource
 from appprism.importer import Catalog
 
 LOOPBACK = "127.0.0.1"
@@ -45,6 +46,7 @@ def create_app(
     bootstrap_secret: str | None = None,
     catalog: Catalog | None = None,
     max_upload_bytes: int = MAX_UPLOAD_BYTES,
+    fdroid_source: FdroidSource | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     security = ApiSecurityState(expected_origin, bootstrap_secret)
@@ -55,7 +57,9 @@ def create_app(
     )
     app.add_middleware(LocalApiSecurityMiddleware, security=security)
     app.include_router(
-        create_catalog_router(catalog, max_upload_bytes=max_upload_bytes)
+        create_catalog_router(
+            catalog, max_upload_bytes=max_upload_bytes, fdroid_source=fdroid_source
+        )
     )
 
     @app.get("/healthz")
