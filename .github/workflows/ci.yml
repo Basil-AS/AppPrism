@@ -39,9 +39,11 @@ jobs:
       - name: Build browser UI
         run: |
           npm --prefix web ci
+          npm --prefix web test
           npm --prefix web run build
       - name: Build and verify wheel
         run: |
           uv build --wheel --no-sources
           uv run --locked python -m zipfile -t dist/*.whl
           unzip -Z -1 dist/*.whl | grep -Fx appprism/web/index.html
+          unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt

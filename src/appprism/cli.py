@@ -4,10 +4,10 @@ import argparse
 import socket
 import sys
 import webbrowser
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
+from threading import Thread
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
@@ -29,19 +29,8 @@ def _web_root() -> Path:
     return packaged
 
 
-def create_app(browser_url: str | None = None) -> FastAPI:
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if browser_url is not None:
-            try:
-                opened = webbrowser.open(browser_url)
-            except OSError:
-                opened = False
-            if not opened:
-                print(f"Open {browser_url} in your browser.", file=sys.stderr)
-        yield
-
-    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+def create_app() -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[LOOPBACK])
 
     @app.get("/healthz")
@@ -61,6 +50,31 @@ def create_app(browser_url: str | None = None) -> FastAPI:
             )
 
     return app
+
+
+def _open_browser(url: str) -> None:
+    try:
+        opened = webbrowser.open(url)
+    except (OSError, webbrowser.Error):
+        opened = False
+    if not opened:
+        print(f"Open {url} in your browser.", file=sys.stderr)
+
+
+class _BrowserServer(uvicorn.Server):
+    def __init__(self, config: uvicorn.Config, browser_url: str) -> None:
+        super().__init__(config)
+        self._browser_url = browser_url
+
+    async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+        await super().startup(sockets=sockets)
+        if self.started:
+            Thread(
+                target=_open_browser,
+                args=(self._browser_url,),
+                name="appprism-browser",
+                daemon=True,
+            ).start()
 
 
 def _port(value: str) -> int:
@@ -93,15 +107,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         except OSError as exc:
             parser.exit(1, f"appprism: unable to bind {LOOPBACK}: {exc}\n")
         host, port = listener.getsockname()
-        print(
-            f"AppPrism is available at http://{host}:{port}/",
-            file=sys.stderr,
-            flush=True,
-        )
-        app = create_app(f"http://{host}:{port}/" if open_browser else None)
-        server = uvicorn.Server(
-            uvicorn.Config(app, proxy_headers=False, server_header=False)
-        )
+        url = f"http://{host}:{port}/"
+        print(f"AppPrism is available at {url}", file=sys.stderr, flush=True)
+        config = uvicorn.Config(create_app(), proxy_headers=False, server_header=False)
+        server = _BrowserServer(config, url) if open_browser else uvicorn.Server(config)
         try:
             server.run(sockets=[listener])
         except KeyboardInterrupt:

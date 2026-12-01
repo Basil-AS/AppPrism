@@ -58,8 +58,10 @@ jobs:
         shell: bash
         run: |
           npm --prefix web ci
+          npm --prefix web test
           npm --prefix web run build
           uv build --wheel --no-sources
+          unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt
           git archive --format=tar.gz --prefix=appprism/ --output=dist/source.tar.gz HEAD
           archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
           tar -czf "$archive" -C dist ./

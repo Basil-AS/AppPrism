@@ -37,18 +37,26 @@ def test_cli_reports_version():
     assert result.stdout.strip() == f"AppPrism {version('appprism')}"
 
 
-def test_open_uses_loopback_and_stops_cleanly(tmp_path):
+@pytest.mark.parametrize("release_opener", [False, True])
+def test_open_uses_loopback_and_stops_cleanly(tmp_path, release_opener):
     opened_url = tmp_path / "opened-url"
     script = """
+import signal
 import sys
+import threading
 import webbrowser
 from pathlib import Path
+
+release_opener = threading.Event()
+signal.signal(signal.SIGUSR1, lambda *_: release_opener.set())
 
 def record_browser_url(url):
     opened_url = Path(sys.argv[1])
     pending = opened_url.with_suffix(".pending")
     pending.write_text(url, encoding="utf-8")
     pending.replace(opened_url)
+    release_opener.wait()
+    opened_url.with_suffix(".released").touch()
     return True
 
 webbrowser.open = record_browser_url
@@ -67,9 +75,18 @@ raise SystemExit(main(["open"]))
             assert parsed.scheme == "http"
             assert parsed.hostname == "127.0.0.1"
             assert parsed.port
-            with urlopen(f"http://{parsed.netloc}/healthz", timeout=5) as response:
+            released_marker = opened_url.with_suffix(".released")
+            with urlopen(f"http://{parsed.netloc}/healthz", timeout=2) as response:
                 assert response.status == 200
                 assert response.read() == b'{"status":"ok"}'
+            assert not released_marker.exists()
+
+            if release_opener:
+                service.send_signal(signal.SIGUSR1)
+                deadline = time.monotonic() + 2
+                while not released_marker.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                assert released_marker.exists()
 
             service.send_signal(signal.SIGINT)
             _, stderr = service.communicate(timeout=5)

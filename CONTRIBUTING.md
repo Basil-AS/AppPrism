@@ -10,6 +10,7 @@ uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 npm --prefix web ci
+npm --prefix web test
 npm --prefix web run build
 python3 scripts/check_markdown_links.py
 ```
