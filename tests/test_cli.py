@@ -70,6 +70,7 @@ raise SystemExit(main(["open"]))
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        env={**os.environ, "APPPRISM_DATA_DIR": os.fspath(tmp_path / "appprism-data")},
     ) as service:
         try:
             url = _wait_for_browser_url(opened_url, service)
@@ -182,6 +183,7 @@ raise SystemExit(main(["open"]))
         text=True,
         timeout=5,
         check=False,
+        env={**os.environ, "APPPRISM_DATA_DIR": os.fspath(tmp_path / "appprism-data")},
     )
 
     assert result.returncode == 0, result.stderr

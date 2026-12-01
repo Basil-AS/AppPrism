@@ -39,6 +39,15 @@ class Artifact:
 
 
 @dataclass(frozen=True, slots=True)
+class ArtifactSummary:
+    sha256: str
+    size: int
+    container_kind: ContainerKind
+    imported_at: str
+    provenance_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class ImportResult:
     sha256: str
     size: int

@@ -1,6 +1,7 @@
 """Launch the AppPrism browser UI on IPv4 loopback."""
 
 import argparse
+import os
 import secrets
 import socket
 import sys
@@ -14,7 +15,14 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
+from appprism.api import (
+    MAX_UPLOAD_BYTES,
+    MULTIPART_OVERHEAD_BYTES,
+    UploadBodyLimitMiddleware,
+    create_catalog_router,
+)
 from appprism.api_security import ApiSecurityState, LocalApiSecurityMiddleware
+from appprism.importer import Catalog
 
 LOOPBACK = "127.0.0.1"
 
@@ -31,11 +39,24 @@ def _web_root() -> Path:
     return packaged
 
 
-def create_app(*, expected_origin: str, bootstrap_secret: str | None = None) -> FastAPI:
+def create_app(
+    *,
+    expected_origin: str,
+    bootstrap_secret: str | None = None,
+    catalog: Catalog | None = None,
+    max_upload_bytes: int = MAX_UPLOAD_BYTES,
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     security = ApiSecurityState(expected_origin, bootstrap_secret)
     app.state.api_security = security
+    app.add_middleware(
+        UploadBodyLimitMiddleware,
+        max_body_bytes=max_upload_bytes + MULTIPART_OVERHEAD_BYTES,
+    )
     app.add_middleware(LocalApiSecurityMiddleware, security=security)
+    app.include_router(
+        create_catalog_router(catalog, max_upload_bytes=max_upload_bytes)
+    )
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
@@ -61,6 +82,20 @@ def create_app(*, expected_origin: str, bootstrap_secret: str | None = None) -> 
             )
 
     return app
+
+
+def _data_directory() -> Path:
+    configured = os.environ.get("APPPRISM_DATA_DIR")
+    if configured:
+        return Path(configured).expanduser()
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "AppPrism"
+    data_home = os.environ.get("XDG_DATA_HOME")
+    return (
+        Path(data_home).expanduser() / "appprism"
+        if data_home
+        else Path.home() / ".local" / "share" / "appprism"
+    )
 
 
 def _open_browser(url: str) -> bool:
@@ -129,7 +164,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         browser_url = f"{url}#{bootstrap_secret}" if bootstrap_secret else url
         print(f"AppPrism is available at {url}", file=sys.stderr, flush=True)
         config = uvicorn.Config(
-            create_app(expected_origin=origin, bootstrap_secret=bootstrap_secret),
+            create_app(
+                expected_origin=origin,
+                bootstrap_secret=bootstrap_secret,
+                catalog=Catalog(_data_directory()),
+            ),
             proxy_headers=False,
             server_header=False,
         )
