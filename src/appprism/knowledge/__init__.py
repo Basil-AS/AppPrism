@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from importlib.resources import files
+from types import MappingProxyType
 from typing import Any, Literal
 
 EvidenceTier = Literal["E0", "E1", "E2", "E3"]
@@ -73,10 +74,10 @@ class KnowledgeFinding:
 class KnowledgePack:
     """Validated snapshot with defensive copy-out views for nested records."""
 
-    _raw: dict[str, Any]
+    _raw: Mapping[str, Any]
     version: str
     categories: tuple[str, ...]
-    _rules: tuple[dict[str, Any], ...]
+    _rules: tuple[Mapping[str, Any], ...]
     rks_check_count: int
     rks_named_check_count: int
 
@@ -84,13 +85,13 @@ class KnowledgePack:
     def raw(self) -> dict[str, Any]:
         """Return a deep copy so callers cannot mutate the validated snapshot."""
 
-        return deepcopy(self._raw)
+        return _thaw(self._raw)
 
     @property
     def rules(self) -> tuple[dict[str, Any], ...]:
         """Return deep copies so callers cannot change future evaluations."""
 
-        return deepcopy(self._rules)
+        return tuple(_thaw(rule) for rule in self._rules)
 
     @property
     def rks_unmapped_check_count(self) -> int:
@@ -243,10 +244,10 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
                 )
 
     return KnowledgePack(
-        _raw=deepcopy(dict(raw)),
+        _raw=_freeze(deepcopy(dict(raw))),
         version=raw["version"],
         categories=tuple(category["id"] for category in categories),
-        _rules=tuple(deepcopy(rules)),
+        _rules=tuple(_freeze(deepcopy(rule)) for rule in rules),
         rks_check_count=group_total,
         rks_named_check_count=named_total,
     )
@@ -311,6 +312,26 @@ def _unique_records(value: Any, label: str) -> list[dict[str, Any]]:
         seen.add(record["id"])
         records.append(record)
     return records
+
+
+def _freeze(value: Any) -> Any:
+    """Recursively freeze JSON containers for internal validated state."""
+
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
+def _thaw(value: Any) -> Any:
+    """Create JSON-compatible mutable copies from internal frozen containers."""
+
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw(item) for item in value]
+    return deepcopy(value)
 
 
 def _nonnegative_int(record: Mapping[str, Any], name: str) -> int:

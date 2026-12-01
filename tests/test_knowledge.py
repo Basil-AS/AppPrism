@@ -249,6 +249,10 @@ def test_pack_views_are_copy_out_and_cannot_mutate_evaluator_rules():
     pack.raw["rules"][sentry_index]["claim"] = "tampered through raw"
     pack.rules[sentry_index]["match"]["pattern"] = "tampered.Changed#call()"
     pack.raw["rules"].clear()
+    with pytest.raises(TypeError):
+        pack._raw["rules"][sentry_index]["claim"] = "tampered through _raw"
+    with pytest.raises(TypeError):
+        pack._rules[sentry_index]["claim"] = "tampered through _rules"
 
     after_mutation = evaluate(
         pack,
