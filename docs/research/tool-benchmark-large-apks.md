@@ -1,5 +1,7 @@
 # Large APK tool benchmark
 
+> Historical experiment. Profile recommendations in this record describe the original experiment; current component choices and release order are defined by the [analysis pipeline](../architecture/analysis-pipeline.md) and [implementation plan](../implementation-plan.md). Measured results are retained.
+
 **Run:** 1 December 2026 · **Purpose:** practical coverage, runtime and memory comparison for static-analysis planning. This is not an accuracy benchmark.
 
 ## Method
@@ -7,6 +9,8 @@
 Six publicly available F-Droid APKs from 51 to 321 MiB were staged outside the repository. Their hashes and sizes matched records in F-Droid's signed v1 index. Analysis ran in Apple Container on macOS ARM with networking disabled, read-only root and input mounts, bounded CPU/memory/process count, per-job output, and explicit cleanup. APKs were not installed or executed. APK signer verification was not part of this run.
 
 Metrics below are observed ranges from one run per case (except one retry), with cold image setup excluded. RSS collection differs by tool, and limits were not identical; use the results for order-of-magnitude planning, not fine-grained ranking. APK names, hashes, raw reports, source dumps, and app-specific findings are intentionally excluded.
+
+A separate exploratory Androguard 4.1.4 adapter retained the full DEX model in memory. An uncapped pass exceeded a 2 GiB limit; six bounded large-input passes all returned partial at configured observation caps. These timings do not establish full coverage or detector accuracy. The prototype's offset units and exact configured field limit require independent verification before reuse; use segment-level processing and explicit coverage rather than adopting its global caps as defaults.
 
 ## Results
 
