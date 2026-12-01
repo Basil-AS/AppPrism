@@ -355,7 +355,7 @@ function SourcesView({ api, onImported }: {
     <div className="source-assurance"><span className="source-check"><Icon name="check" /></span><div><strong>Verified source</strong><span>AppPrism verifies F-Droid’s signed index and checks each downloaded APK against its signed SHA-256 and size.</span></div><span className="source-badge">F-DROID</span></div>
     <form className="source-search" onSubmit={(event) => void submitSearch(event)}>
       <label htmlFor="fdroid-query">App name or package name</label>
-      <div className="source-search-row"><div className="search-box source-search-box"><Icon name="search" /><input id="fdroid-query" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="e.g. AntennaPod or org.example.app" /></div><button className="button button-primary" type="submit" disabled={!api || loading || !query.trim()}>{loading ? <><span className="spinner spinner-small" /> Searching…</> : <><Icon name="search" /> Search F-Droid</>}</button></div>
+      <div className="source-search-row"><div className="search-box source-search-box"><Icon name="search" /><input id="fdroid-query" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="e.g. AntennaPod or org.example.app" /></div><button className="button button-primary" type="submit" disabled={!api || loading || !query.trim()}>{loading ? <><span className="spinner spinner-small" /> {selectedApp ? "Loading versions…" : "Searching…"}</> : <><Icon name="search" /> Search F-Droid</>}</button></div>
       <p>Search and downloads run through the local AppPrism service. APKs are stored unchanged on this device.</p>
     </form>
     {error && <div className="alert alert-error" role="alert"><Icon name="alert" />{error}</div>}

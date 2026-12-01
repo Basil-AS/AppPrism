@@ -76,6 +76,9 @@ export async function downloadFdroidVersion(
   const data = await response.json();
   if (!response.ok) throw new Error(readError(data, "Could not download F-Droid version"));
   if (!isFdroidDownloadResult(data)) throw new Error("F-Droid download response is invalid");
+  if (data.package_name !== packageName || data.version_code !== versionCode) {
+    throw new Error("F-Droid download response does not match the requested version");
+  }
   return data as FdroidDownloadResult;
 }
 

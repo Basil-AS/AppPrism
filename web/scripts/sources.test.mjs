@@ -62,6 +62,16 @@ test("F-Droid download sends the selected version and returns a flat artifact su
   assert.deepEqual(JSON.parse(calls[0].init.body), { package_name: "org.example.app", version_code: 42 });
 });
 
+test("F-Droid download rejects a result for a different package or version", async () => {
+  for (const result of [
+    { ...downloaded, package_name: "org.other.app" },
+    { ...downloaded, version_code: 43 },
+  ]) {
+    const api = { async request() { return new Response(JSON.stringify(result), { status: 201 }); } };
+    await assert.rejects(downloadFdroidVersion(api, "org.example.app", 42), /does not match the requested version/);
+  }
+});
+
 test("F-Droid clients surface API errors and reject malformed success payloads", async () => {
   const failingApi = { async request() { return new Response(JSON.stringify({ detail: "Signed index unavailable" }), { status: 502 }); } };
   await assert.rejects(searchFdroid(failingApi, "Example"), /Signed index unavailable/);
