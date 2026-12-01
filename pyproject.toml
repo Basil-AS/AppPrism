@@ -21,6 +21,7 @@ appprism = "appprism.cli:main"
 [dependency-groups]
 dev = [
     "hatchling==1.33.0",
+    "httpx>=0.27,<1",
     "pytest>=9,<10",
     "ruff>=0.14,<1",
 ]

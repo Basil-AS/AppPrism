@@ -1,6 +1,7 @@
 """Launch the AppPrism browser UI on IPv4 loopback."""
 
 import argparse
+import secrets
 import socket
 import sys
 import webbrowser
@@ -10,9 +11,10 @@ from pathlib import Path
 from threading import Thread
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
+
+from appprism.api_security import ApiSecurityState, LocalApiSecurityMiddleware
 
 LOOPBACK = "127.0.0.1"
 
@@ -29,13 +31,22 @@ def _web_root() -> Path:
     return packaged
 
 
-def create_app() -> FastAPI:
+def create_app(*, expected_origin: str, bootstrap_secret: str | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[LOOPBACK])
+    security = ApiSecurityState(expected_origin, bootstrap_secret)
+    app.state.api_security = security
+    app.add_middleware(LocalApiSecurityMiddleware, security=security)
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/api/session")
+    def exchange_session(request: Request) -> dict[str, str]:
+        token = security.exchange(request.headers.get("x-appprism-bootstrap"))
+        if token is None:
+            raise HTTPException(status_code=401, detail="Invalid or expired bootstrap")
+        return {"access_token": token, "token_type": "bearer"}
 
     web_root = _web_root()
     if (web_root / "index.html").is_file():
@@ -52,13 +63,11 @@ def create_app() -> FastAPI:
     return app
 
 
-def _open_browser(url: str) -> None:
+def _open_browser(url: str) -> bool:
     try:
-        opened = webbrowser.open(url)
+        return webbrowser.open(url)
     except (OSError, webbrowser.Error):
-        opened = False
-    if not opened:
-        print(f"Open {url} in your browser.", file=sys.stderr)
+        return False
 
 
 class _BrowserServer(uvicorn.Server):
@@ -66,12 +75,19 @@ class _BrowserServer(uvicorn.Server):
         super().__init__(config)
         self._browser_url = browser_url
 
+    def _launch_browser(self) -> None:
+        if not _open_browser(self._browser_url):
+            print(
+                "Could not open the browser; rerun `appprism open` to try again.",
+                file=sys.stderr,
+            )
+            self.should_exit = True
+
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets=sockets)
         if self.started:
             Thread(
-                target=_open_browser,
-                args=(self._browser_url,),
+                target=self._launch_browser,
                 name="appprism-browser",
                 daemon=True,
             ).start()
@@ -107,10 +123,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         except OSError as exc:
             parser.exit(1, f"appprism: unable to bind {LOOPBACK}: {exc}\n")
         host, port = listener.getsockname()
-        url = f"http://{host}:{port}/"
+        origin = f"http://{host}:{port}"
+        url = f"{origin}/"
+        bootstrap_secret = secrets.token_urlsafe(32) if open_browser else None
+        browser_url = f"{url}#{bootstrap_secret}" if bootstrap_secret else url
         print(f"AppPrism is available at {url}", file=sys.stderr, flush=True)
-        config = uvicorn.Config(create_app(), proxy_headers=False, server_header=False)
-        server = _BrowserServer(config, url) if open_browser else uvicorn.Server(config)
+        config = uvicorn.Config(
+            create_app(expected_origin=origin, bootstrap_secret=bootstrap_secret),
+            proxy_headers=False,
+            server_header=False,
+        )
+        server = (
+            _BrowserServer(config, browser_url)
+            if open_browser
+            else uvicorn.Server(config)
+        )
         try:
             server.run(sockets=[listener])
         except KeyboardInterrupt:

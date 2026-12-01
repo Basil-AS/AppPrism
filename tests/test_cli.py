@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import socket
@@ -6,8 +7,9 @@ import sys
 import time
 from importlib.metadata import version
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -75,10 +77,68 @@ raise SystemExit(main(["open"]))
             assert parsed.scheme == "http"
             assert parsed.hostname == "127.0.0.1"
             assert parsed.port
+            assert len(parsed.fragment) == 43
+            assert parsed.fragment.isascii()
             released_marker = opened_url.with_suffix(".released")
             with urlopen(f"http://{parsed.netloc}/healthz", timeout=2) as response:
                 assert response.status == 200
                 assert response.read() == b'{"status":"ok"}'
+                assert response.headers["Referrer-Policy"] == "no-referrer"
+
+            exchange_url = f"http://{parsed.netloc}/api/session"
+            wrong_origin = Request(
+                exchange_url,
+                data=b"",
+                headers={
+                    "Origin": "http://attacker.example",
+                    "X-AppPrism-Bootstrap": parsed.fragment,
+                },
+                method="POST",
+            )
+            with pytest.raises(HTTPError) as rejected:
+                urlopen(wrong_origin, timeout=2)
+            assert rejected.value.code == 403
+
+            request = Request(
+                exchange_url,
+                data=b"",
+                headers={
+                    "Origin": f"http://{parsed.netloc}",
+                    "X-AppPrism-Bootstrap": parsed.fragment,
+                },
+                method="POST",
+            )
+            with urlopen(request, timeout=2) as response:
+                token = json.loads(response.read())["access_token"]
+                assert response.headers["Cache-Control"] == "no-store"
+
+            replay = Request(
+                exchange_url,
+                data=b"",
+                headers={
+                    "Origin": f"http://{parsed.netloc}",
+                    "X-AppPrism-Bootstrap": parsed.fragment,
+                },
+                method="POST",
+            )
+            with pytest.raises(HTTPError) as rejected:
+                urlopen(replay, timeout=2)
+            assert rejected.value.code == 401
+
+            api_url = f"http://{parsed.netloc}/api/private"
+            with pytest.raises(HTTPError) as rejected:
+                urlopen(api_url, timeout=2)
+            assert rejected.value.code == 401
+            authenticated = Request(
+                api_url,
+                headers={
+                    "Origin": f"http://{parsed.netloc}",
+                    "Authorization": f"Bearer {token}",
+                },
+            )
+            with pytest.raises(HTTPError) as rejected:
+                urlopen(authenticated, timeout=2)
+            assert rejected.value.code == 404
             assert not released_marker.exists()
 
             if release_opener:
@@ -91,12 +151,44 @@ raise SystemExit(main(["open"]))
             service.send_signal(signal.SIGINT)
             _, stderr = service.communicate(timeout=5)
             assert service.returncode == 0, stderr
+            assert parsed.fragment not in stderr
+            assert token not in stderr
             with pytest.raises(OSError):
                 socket.create_connection(("127.0.0.1", parsed.port), timeout=1)
         finally:
             if service.poll() is None:
                 service.kill()
                 service.communicate(timeout=5)
+
+
+def test_browser_open_failure_does_not_log_bootstrap_secret(tmp_path):
+    opened_url = tmp_path / "opened-url"
+    script = """
+import sys
+import webbrowser
+from pathlib import Path
+
+def fail_to_open(url):
+    Path(sys.argv[1]).write_text(url, encoding="utf-8")
+    return False
+
+webbrowser.open = fail_to_open
+from appprism.cli import main
+raise SystemExit(main(["open"]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, os.fspath(opened_url)],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    secret = urlsplit(opened_url.read_text(encoding="utf-8")).fragment
+    assert len(secret) == 43
+    assert secret not in result.stderr
+    assert "rerun `appprism open`" in result.stderr
 
 
 def _wait_for_browser_url(path: Path, service: subprocess.Popen[str]) -> str:

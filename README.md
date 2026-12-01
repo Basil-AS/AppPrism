@@ -13,7 +13,7 @@ uv sync --locked --python 3.13
 uv run appprism open
 ```
 
-`appprism open` starts the service on an available IPv4 loopback port and opens your default browser. Use Ctrl-C in the terminal to stop the service. To choose a port and open the URL yourself:
+`appprism open` starts the service on an available IPv4 loopback port and opens your default browser with a one-time local session. The browser removes the bootstrap secret from the address bar before exchanging it. Use Ctrl-C in the terminal to stop the service. `serve` is intended for service/health checks and does not issue a browser session:
 
 ```sh
 uv run appprism serve --host 127.0.0.1 --port 8765
