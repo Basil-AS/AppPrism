@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.1"
+    assert pack.version == "1.0.2"
     assert {
         "ads",
         "trackers",
@@ -37,6 +37,99 @@ def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
         "accessibility",
         "clipboard",
     } <= {item["id"] for item in pack.raw["data_categories"]}
+
+
+def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
+    pack = load_core_pack()
+
+    assert len(pack.canonical_sha256) == 64
+    assert load_core_pack().canonical_sha256 == pack.canonical_sha256
+    reordered = dict(reversed(list(pack.raw.items())))
+    assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
+
+    changed = pack.raw
+    changed["version"] = "1.0.3"
+    assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
+
+
+def test_new_sdk_and_system_api_rules_match_only_exact_positive_signatures():
+    observations = [
+        Observation(
+            "method",
+            "com.google.android.gms.ads.MobileAds#initialize(android.content.Context)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.google.firebase.crashlytics.FirebaseCrashlytics#recordException(java.lang.Throwable)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.net.VpnService#prepare(android.content.Context)",
+            "E1",
+        ),
+        Observation("method", "android.net.VpnService.Builder#establish()", "E1"),
+        Observation(
+            "method",
+            "android.net.ConnectivityManager#getDefaultProxy()",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.telephony.TelephonyManager#getSubscriberId()",
+            "E1",
+        ),
+    ]
+
+    findings = evaluate(load_core_pack(), observations)
+
+    assert [finding.rule_id for finding in findings] == [
+        "sdk.google_mobile_ads.initialize",
+        "sdk.firebase_crashlytics.record_exception",
+        "api.vpn_service.prepare",
+        "api.vpn_service.establish",
+        "api.proxy.get_default",
+        "api.telephony.get_subscriber_id",
+    ]
+    assert all(finding.evidence_tier == "E1" for finding in findings)
+    assert findings[1].category_id == "telemetry"
+    assert findings[1].data_categories == ("diagnostic_events",)
+    assert findings[5].data_categories == ("device_identifier",)
+
+
+def test_new_exact_rules_reject_similar_unrelated_and_overload_observations():
+    observations = [
+        Observation(
+            "method",
+            "com.example.ads.MobileAds#initialize(android.content.Context)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "com.google.firebase.crashlytics.FirebaseCrashlytics#recordException()",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.net.VpnService.Builder#establish(java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.net.ConnectivityManager#getDefaultProxy(java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.telephony.SubscriptionManager#getSubscriberId()",
+            "E1",
+        ),
+    ]
+
+    findings = evaluate(load_core_pack(), observations)
+
+    assert findings == ()
 
 
 def test_sdk_and_api_matches_keep_the_observation_evidence_tier():
@@ -194,6 +287,22 @@ def test_live_documentation_sources_do_not_claim_unavailable_page_digests():
         }:
             assert "artifact_sha256" not in source
             assert source["page_hash_status"].startswith("not_hashed:")
+
+
+def test_android_developer_docs_use_their_site_specific_apache_license():
+    pack = load_core_pack()
+    android_docs = [
+        source
+        for source in pack.raw["sources"]
+        if source["url"].startswith("https://developer.android.com/")
+    ]
+
+    assert android_docs
+    assert all(source["license_spdx"] == "Apache-2.0" for source in android_docs)
+    assert all(
+        source["license_basis_url"] == "https://developer.android.com/legal"
+        for source in android_docs
+    )
 
 
 def test_legacy_ambiguous_content_digest_field_is_rejected():

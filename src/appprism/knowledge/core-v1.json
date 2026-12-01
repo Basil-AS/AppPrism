@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -10,130 +10,140 @@
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/provider/Settings.Secure",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, Settings.Secure API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-telephony",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/telephony/TelephonyManager",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, TelephonyManager API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-network-capabilities",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/net/NetworkCapabilities",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, NetworkCapabilities API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-proxy-info",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/net/ProxyInfo",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, ProxyInfo API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-debug",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/os/Debug",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, Debug API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-build",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/os/Build",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, Build API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-location",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/location/LocationManager",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, LocationManager API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-package-manager",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/content/pm/PackageManager",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, PackageManager API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-sensor-manager",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/hardware/SensorManager",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, SensorManager API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "aosp-audio-record",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/media/AudioRecord",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, AudioRecord API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "google-mobile-ads-adview",
@@ -166,26 +176,28 @@
       "publisher": "Android Developers",
       "url": "https://developer.android.com/identity/ad-id",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API documentation facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, Get a user-resettable advertising ID, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "play-integrity-api",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/google/play/integrity/reference/com/google/android/play/core/integrity/IntegrityManager",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
-      "license_spdx": "CC-BY-4.0",
-      "license_url": "https://developers.google.com/terms/site-policies",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
       "covered_material": "API reference facts",
       "redistribution_decision": "attribution_required",
-      "attribution": "Android Developers, Play Integrity IntegrityManager API reference, CC BY 4.0.",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
       "fetched_at": "2026-12-01",
-      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     },
     {
       "id": "sentry-android-source",
@@ -270,6 +282,74 @@
       "artifact_sha256": "9d18e0251b17b5bd41174b93114ebbf377d0d4619d0f53938877ace5a1ea4ae8",
       "hash_subject": "README.md",
       "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "google-mobile-ads-initialize",
+      "publisher": "Google for Developers",
+      "url": "https://developers.google.com/admob/android/reference/com/google/android/gms/ads/MobileAds",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "Mobile Ads SDK initialization API facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Google for Developers, MobileAds Android API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "firebase-crashlytics-reference",
+      "publisher": "Firebase",
+      "url": "https://firebase.google.com/docs/reference/android/com/google/firebase/crashlytics/FirebaseCrashlytics",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://developers.google.com/terms/site-policies",
+      "covered_material": "Crashlytics public API facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Firebase, FirebaseCrashlytics Android API reference, CC BY 4.0.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed"
+    },
+    {
+      "id": "aosp-vpn-service",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/net/VpnService",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "covered_material": "VpnService prepare API facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
+    },
+    {
+      "id": "aosp-vpn-service-builder",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/net/VpnService.Builder",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "covered_material": "VpnService.Builder establish API facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
+    },
+    {
+      "id": "aosp-connectivity-manager",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/android/net/ConnectivityManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "covered_material": "ConnectivityManager default proxy API facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
     }
   ],
   "categories": [
@@ -911,6 +991,118 @@
         "aosp-audio-record"
       ],
       "limitations": "A static callsite does not prove permission grant, successful recording, or audio transfer.",
+      "android_api_min": 1
+    },
+    {
+      "id": "sdk.google_mobile_ads.initialize",
+      "category_id": "ads",
+      "data_categories": [],
+      "claim": "Callsite references Google Mobile Ads MobileAds.initialize(Context).",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.google.android.gms.ads.MobileAds#initialize(android.content.Context)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public SDK API signature; the publisher identifies this method as SDK initialization.",
+      "source_ids": [
+        "google-mobile-ads-initialize"
+      ],
+      "limitations": "SDK initialization does not prove that an ad request was made, an ad was shown, data was collected, or any transmission occurred; the SDK may initialize automatically on the first request."
+    },
+    {
+      "id": "sdk.firebase_crashlytics.record_exception",
+      "category_id": "telemetry",
+      "data_categories": [
+        "diagnostic_events"
+      ],
+      "claim": "Callsite references FirebaseCrashlytics.recordException(Throwable).",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.google.firebase.crashlytics.FirebaseCrashlytics#recordException(java.lang.Throwable)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API signature documented for recording a non-fatal crash report.",
+      "source_ids": [
+        "firebase-crashlytics-reference"
+      ],
+      "limitations": "A callsite does not prove the call executes or that a report is uploaded; collection settings, user choices, or queued delivery can change behavior, and no event values or recipient traffic are observed."
+    },
+    {
+      "id": "api.vpn_service.prepare",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [],
+      "claim": "Callsite references VpnService.prepare(Context), an API used to obtain user authorization before establishing a VPN.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.net.VpnService#prepare(android.content.Context)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API signature; the platform reference describes it as preparation for a VPN connection and user consent flow.",
+      "source_ids": [
+        "aosp-vpn-service"
+      ],
+      "limitations": "A callsite does not prove that consent was granted, a VPN service started, a tunnel was established, or traffic was routed.",
+      "android_api_min": 14
+    },
+    {
+      "id": "api.vpn_service.establish",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [],
+      "claim": "Callsite references VpnService.Builder.establish(), which asks Android to create a VPN interface.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.net.VpnService.Builder#establish()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API signature; the platform reference describes creation of a VPN interface and packet file descriptor.",
+      "source_ids": [
+        "aosp-vpn-service-builder"
+      ],
+      "limitations": "A static reference does not prove the method ran, the platform returned a file descriptor, packets were processed, or traffic reached a VPN gateway.",
+      "android_api_min": 14
+    },
+    {
+      "id": "api.proxy.get_default",
+      "category_id": "vpn_proxy_tor",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Callsite references ConnectivityManager.getDefaultProxy().",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.net.ConnectivityManager#getDefaultProxy()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API signature documented to return current default HTTP proxy settings, or null when none is active.",
+      "source_ids": [
+        "aosp-connectivity-manager"
+      ],
+      "limitations": "A callsite does not prove a proxy was configured, returned, used for any connection, or able to observe app traffic.",
+      "android_api_min": 23
+    },
+    {
+      "id": "api.telephony.get_subscriber_id",
+      "category_id": "fingerprinting",
+      "data_categories": [
+        "device_identifier"
+      ],
+      "claim": "Callsite references TelephonyManager.getSubscriberId().",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.telephony.TelephonyManager#getSubscriberId()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact Android API signature documented to return a unique subscriber identifier when permitted and available.",
+      "source_ids": [
+        "aosp-telephony"
+      ],
+      "limitations": "A static callsite does not prove access or retrieval. Access is restricted by Android role, carrier, device-owner and privileged-permission conditions, including additional restrictions from API 29; no identifier value or transmission is observed.",
       "android_api_min": 1
     }
   ]
