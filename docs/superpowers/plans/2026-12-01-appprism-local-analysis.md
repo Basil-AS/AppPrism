@@ -47,12 +47,12 @@
 - `appprism open` selects an available loopback port, starts the service and opens the default browser; Ctrl-C shuts down the service and its worker children.
 - `npm run build` emits a static UI bundle under `web/dist`.
 
-- [ ] Write `test_cli_rejects_non_loopback_bind`, `test_cli_reports_version`, and `test_open_uses_loopback_and_stops_cleanly` with a mocked browser opener.
-- [ ] Run `uv run pytest tests/test_cli.py -q` and observe the expected failures.
-- [ ] Implement CLI/package metadata and safe default server binding.
-- [ ] Run `uv run pytest -q`, `uv run ruff check .`, `uv run ruff format --check .`, `cd web && npm ci && npm run build`.
-- [ ] CI runs these checks on PRs into `develop`/`main`; release workflow builds versioned macOS artifacts on `v*` tags. The workflow verifies a cryptographic tag signature when the release key is configured; a tag's name alone is not treated as a signature.
-- [ ] Commit `feat: add local app skeleton and CI gates`.
+- [x] Write `test_cli_rejects_non_loopback_bind`, `test_cli_reports_version`, and `test_open_uses_loopback_and_stops_cleanly` with a mocked browser opener.
+- [x] Run `uv run pytest tests/test_cli.py -q` and observe the expected failures.
+- [x] Implement CLI/package metadata and safe default server binding.
+- [x] Run `uv run pytest -q`, `uv run ruff check .`, `uv run ruff format --check .`, `cd web && npm ci && npm run build`.
+- [x] CI runs these checks on PRs into `develop`/`main`; release workflow builds versioned macOS artifacts on `v*` tags. The workflow verifies a cryptographic tag signature when the release key is configured; a tag's name alone is not treated as a signature.
+- [x] Commit `feat: add local app skeleton and CI gates`.
 
 ### Task 2: Catalog, blob store, and bounded container inventory
 
@@ -68,14 +68,14 @@
 - `Artifact` and `ArtifactMember` are persisted in SQLite; bytes are stored at `<data_dir>/blobs/sha256/<first2>/<digest>`.
 - Provenance events remain distinct from content-addressed blobs, so duplicate imports add provenance without duplicating bytes.
 
-- [ ] Write tests for stable digest/dedup with two provenance events, traversal/absolute path/duplicate ZIP name/symlink/oversized expansion rejection, APKS bundletool-vs-SAI recognition, supported XAPK/APKM layouts, and byte-for-byte outer/member preservation using synthetic ZIP fixtures.
-- [ ] Run `uv run pytest tests/test_archive.py tests/test_importer.py tests/test_bundles.py -q` and observe failures.
-- [ ] Implement bounded container inspection and content-addressed storage; never rewrite or re-sign source bytes.
-- [ ] Treat bundletool `.apks` (exactly one `toc.pb` or `toc.json`) and SAI `.apks` (`meta.sai_v1.json` or `meta.sai_v2.json`) as distinct formats. Treat XAPK/APKM layouts as distinct adapters, reject unknown layouts, cap member count and expanded bytes, and never trust archive metadata as APK identity.
-- [ ] Keep ZIP-inventory tests synthetic and deterministic; do not invoke external APK parsers before Task 3 containment is proven.
-- [ ] Validate that malformed or unsupported formats remain import errors, not clean scans.
-- [ ] Run the targeted tests and all current tests.
-- [ ] Commit `feat: add private content-addressed artifact catalog`.
+- [x] Write tests for stable digest/dedup with two provenance events, traversal/absolute path/duplicate ZIP name/symlink/oversized expansion rejection, APKS bundletool-vs-SAI recognition, supported XAPK/APKM layouts, and byte-for-byte outer/member preservation using synthetic ZIP fixtures.
+- [x] Run `uv run pytest tests/test_archive.py tests/test_importer.py tests/test_bundles.py -q` and observe the expected failures.
+- [x] Implement bounded container inspection and content-addressed storage; never rewrite or re-sign source bytes.
+- [x] Treat bundletool `.apks` (exactly one `toc.pb` or `toc.json`) and SAI `.apks` (`meta.sai_v1.json` or `meta.sai_v2.json`) as distinct formats. Treat XAPK/APKM layouts as distinct adapters, reject unknown layouts, cap member count and expanded bytes, and never trust archive metadata as APK identity.
+- [x] Keep ZIP-inventory tests synthetic and deterministic; do not invoke external APK parsers before Task 3 containment is proven.
+- [x] Validate that malformed or unsupported formats remain import errors, not clean scans.
+- [x] Run the targeted tests and all current tests.
+- [x] Commit `feat: add private content-addressed artifact catalog`.
 
 ### Task 3: Independent local-service and parser-isolation gates
 
@@ -91,9 +91,9 @@ This task has two independently testable deliverables. Browser/API security does
 - `appprism open` creates a one-time 256-bit bootstrap secret held in process memory and opens `http://127.0.0.1:<port>/#<secret>`; same-origin UI consumes/removes the fragment and exchanges it once for an in-memory bearer token. No token is stored in SQLite, URLs after bootstrap, logs, or referrers.
 - API rejects unexpected Host/Origin, requires bearer token for reads and mutations, checks same-origin on state-changing requests, sends restrictive CSP, and never accepts arbitrary caller-provided URLs/ports.
 
-- [ ] Write local-service attack tests for hostile Host headers, DNS rebinding to loopback, browser Origin mismatch, CSRF, one-time token bootstrap/reuse, content security policy and requests to arbitrary local ports; require same-origin UI and no permissive CORS. Bind only `127.0.0.1`, never wildcard/IPv6 unspecified; serve UI and API on one origin.
-- [ ] Run focused local API tests and packaged-service browser bootstrap tests; do not rely on CORS alone to block a hostile Origin.
-- [ ] Commit the API boundary independently of worker isolation.
+- [x] Write local-service attack tests for hostile Host headers, DNS rebinding to loopback, browser Origin mismatch, CSRF, one-time token bootstrap/reuse, content security policy and requests to arbitrary local ports; require same-origin UI and no permissive CORS. Bind only `127.0.0.1`, never wildcard/IPv6 unspecified; serve UI and API on one origin.
+- [x] Run focused local API tests and packaged-service browser bootstrap tests; do not rely on CORS alone to block a hostile Origin.
+- [x] Commit the API boundary independently of worker isolation.
 
 #### Task 3b: Parser isolation feasibility and implementation gate
 
@@ -107,8 +107,11 @@ This task has two independently testable deliverables. Browser/API security does
 - Spike outcomes: Seatbelt deny-default crashed on macOS 27 and its permissive profile failed the outside-write boundary; a basic App Sandbox helper denied the required fixture/job paths without a broker. Colima/VZ passed owned filesystem, network/DNS, symlink, resource-cap, one-second timeout, child-process cleanup, and narrow-mount persistence probes on macOS 27; Apple's container CLI passed locally but is not a macOS 15 candidate because its networking support is unavailable there. These are local-host facts, not macOS 15 CI proof. See [`docs/research/parser-isolation-spike.md`](../../research/parser-isolation-spike.md).
 - Implement Colima/VZ as the macOS 15+ candidate behind a worker-runtime interface. Pin runtime/image versions and digests, mount only a dedicated per-job root (never the user's home), give the APK input a read-only mount and output a separate bounded writable mount, deny worker network, drop capabilities, set memory/CPU/PID/file/open-file limits, and use an outer supervisor that kills descendants and force-removes the named guest/container on timeout or cancellation. Keep analysis disabled until the macOS 15 CI smoke gate and adversarial cleanup tests pass.
 
+PR #4 merged the local API trust boundary. The macOS 27 Colima/VZ probes are recorded in [the isolation spike report](../../research/parser-isolation-spike.md). The hosted macOS 15 smoke workflow is being added here; the macOS 15 gate remains incomplete until its hosted run passes. APK parsing stays disabled until that result and the production worker supervisor are reviewed.
+
 - [ ] Write owned-helper tests for input read, job-only writes, home/SSH/Git sentinel reads, outside writes, socket/DNS, symlink/path escape, uncontrolled descendants, timeout, output cap and cleanup.
 - [ ] Add a pinned Colima/VZ setup and worker supervisor with unique job names, timeout/cancellation, capped output, descendant cleanup and a postcondition that no guest remains; keep runtime installation/setup explicit.
+- [x] Add a dedicated hosted `macos-15` arm64 smoke job using only owned fixtures, a digest-pinned image, pinned Colima/Lima/Docker versions, explicit narrow VM mount, and tested fail-closed cleanup.
 - [ ] Run positive and negative owned-helper controls on macOS 15 arm64 CI and current macOS: input read succeeds/input write fails; job output succeeds/outside writes and home/SSH/Git sentinel reads fail; DNS/TCP fail; symlink escape fails; memory/CPU/PID/file/open-file limits hold; timeout and cancellation leave no guest or descendants.
 - [ ] Preserve Seatbelt/App Sandbox rejection as measured alternatives. Continue API, knowledge, source, UI and fixture work independently while the CI gate is pending; do not run APK-aware code outside the VM/container that passes the gates.
 - [ ] Document only the measured boundary and its limits; keep analysis unavailable for any unproven worker path.
