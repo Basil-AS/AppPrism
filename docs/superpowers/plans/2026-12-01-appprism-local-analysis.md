@@ -64,6 +64,7 @@
 **Interfaces:**
 - `import_artifact(path: Path, source: SourceRecord | None) -> ImportResult` preserves exact outer bytes and returns SHA-256, size, detected container and provenance. Accept `.apk`, bundletool `.apks`, SAI `.apks`, supported `.xapk`, and supported `.apkm`; preserve every accepted member's exact bytes.
 - Container inventory records candidate APK members and format metadata only. It does **not** infer package identity, signer, required splits, or runtime behavior before the isolated parser/verifier exists. Those results are separate evidence produced after Task 3 containment is proven.
+- Source-backed layout details and versioned references are recorded in [bundle-format research](../../research/bundle-formats.md).
 - `Artifact` and `ArtifactMember` are persisted in SQLite; bytes are stored at `<data_dir>/blobs/sha256/<first2>/<digest>`.
 - Provenance events remain distinct from content-addressed blobs, so duplicate imports add provenance without duplicating bytes.
 

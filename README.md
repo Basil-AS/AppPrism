@@ -21,6 +21,12 @@ uv run appprism serve --host 127.0.0.1 --port 8765
 
 The compiled browser UI is served locally. The UI uses no external fonts, scripts, or telemetry.
 
+## Artifact import foundation
+
+The Python catalog API can import local `.apk`, bundletool/SAI `.apks`, supported `.xapk`, and supported `.apkm` containers into a SHA-256-addressed store. It preserves the original container and inventories APK/opaque sidecar members without decoding their contents. At this stage package identity, signatures, split completeness, and behavior remain unverified; CLI and browser import flows are still in development.
+
+The catalog requires a dedicated private data directory. It enforces mode `0700` on the data, blob, and staging directories and mode `0600` on SQLite and blob files, including existing paths it opens. Do not point it at a shared directory.
+
 ## Contributing
 
 - [Contribution guide](CONTRIBUTING.md)
