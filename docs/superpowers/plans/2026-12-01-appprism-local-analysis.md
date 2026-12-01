@@ -54,24 +54,24 @@
 - [ ] CI runs these checks on PRs into `develop`/`main`; release workflow builds versioned macOS artifacts on `v*` tags. The workflow verifies a cryptographic tag signature when the release key is configured; a tag's name alone is not treated as a signature.
 - [ ] Commit `feat: add local app skeleton and CI gates`.
 
-### Task 2: Catalog, blob store, import, and verification
+### Task 2: Catalog, blob store, and bounded container inventory
 
 **Files:**
-- Create: `src/appprism/db.py`, `src/appprism/models.py`, `src/appprism/archive.py`, `src/appprism/importer.py`, `src/appprism/bundles.py`, `src/appprism/signatures.py`
-- Create: `tests/test_archive.py`, `tests/test_importer.py`, `tests/test_signatures.py`, `tests/fixtures/apk/README.md`
+- Create: `src/appprism/db.py`, `src/appprism/models.py`, `src/appprism/archive.py`, `src/appprism/importer.py`, `src/appprism/bundles.py`
+- Create: `tests/test_archive.py`, `tests/test_importer.py`, `tests/test_bundles.py`, `tests/fixtures/apk/README.md`
 - Modify: `README.md`
 
 **Interfaces:**
-- `import_artifact(path: Path, source: SourceRecord | None) -> ImportResult` preserves exact bytes and returns SHA-256, size, detected container and provenance. Accept `.apk`, `.apks` (bundletool signed archive), `.xapk`, `.apkm`; preserve outer container and every member's exact bytes.
-- `resolve_split_bundle(container: Path) -> BundleResolution` identifies base/config/feature splits, package/version consistency, required vs missing splits and completeness without re-sign/rebuild.
+- `import_artifact(path: Path, source: SourceRecord | None) -> ImportResult` preserves exact outer bytes and returns SHA-256, size, detected container and provenance. Accept `.apk`, bundletool `.apks`, SAI `.apks`, supported `.xapk`, and supported `.apkm`; preserve every accepted member's exact bytes.
+- Container inventory records candidate APK members and format metadata only. It does **not** infer package identity, signer, required splits, or runtime behavior before the isolated parser/verifier exists. Those results are separate evidence produced after Task 3 containment is proven.
 - `Artifact` and `ArtifactMember` are persisted in SQLite; bytes are stored at `<data_dir>/blobs/sha256/<first2>/<digest>`.
-- `verify_apk(path: Path) -> SignatureResult` invokes pinned Android Build Tools `apksigner` and managed/pinned JRE, returning `valid|invalid|unsigned|unavailable`, verifier/runtime versions, certificates and limitations. Missing verifier returns unavailable, never valid.
+- Provenance events remain distinct from content-addressed blobs, so duplicate imports add provenance without duplicating bytes.
 
-- [ ] Write tests for stable digest/dedup with two provenance events, traversal/absolute path/duplicate ZIP name/symlink/oversized expansion rejection, APK/APKS/XAPK/APKM parsing, base/config/feature association, mismatched package/version, incomplete split set, byte-for-byte outer/member preservation, and invalid/unsigned signer statuses using synthetic signed fixtures.
-- [ ] Run `uv run pytest tests/test_archive.py tests/test_importer.py tests/test_signatures.py -q` and observe failures.
+- [ ] Write tests for stable digest/dedup with two provenance events, traversal/absolute path/duplicate ZIP name/symlink/oversized expansion rejection, APKS bundletool-vs-SAI recognition, supported XAPK/APKM layouts, and byte-for-byte outer/member preservation using synthetic ZIP fixtures.
+- [ ] Run `uv run pytest tests/test_archive.py tests/test_importer.py tests/test_bundles.py -q` and observe failures.
 - [ ] Implement bounded container inspection and content-addressed storage; never rewrite or re-sign source bytes.
-- [ ] Use bundletool only for `.apks` metadata/resolution where appropriate; treat XAPK/APKM manifest formats as distinct adapters, rejecting unknown layout instead of guessing.
-- [ ] Pin Android SDK Build Tools `34.0.0` (`apksigner` 0.9) and managed OpenJDK `21.0.13.1`; this exact combination verified the real sample on macOS arm64 (0.20 s, exit 0). Generate synthetic signing fixtures in CI with test keys, and preserve `unavailable` if verified tooling is absent. Upgrade pins only through an explicit CI compatibility run.
+- [ ] Treat bundletool `.apks` (exactly one `toc.pb` or `toc.json`) and SAI `.apks` (`meta.sai_v1.json` or `meta.sai_v2.json`) as distinct formats. Treat XAPK/APKM layouts as distinct adapters, reject unknown layouts, cap member count and expanded bytes, and never trust archive metadata as APK identity.
+- [ ] Keep ZIP-inventory tests synthetic and deterministic; do not invoke external APK parsers before Task 3 containment is proven.
 - [ ] Validate that malformed or unsupported formats remain import errors, not clean scans.
 - [ ] Run the targeted tests and all current tests.
 - [ ] Commit `feat: add private content-addressed artifact catalog`.
@@ -109,7 +109,7 @@
 
 - [ ] Write tests for ApkSleuth output from an owned synthetic APK, Androguard class/string extraction with absent/partial DEX fields, missing libmagic, JSON corruption and no implicit E2 promotion; write positive/negative rules for API presence vs callsite and unused permission.
 - [ ] Run `uv run pytest tests/test_apksleuth_adapter.py tests/test_androguard_adapter.py tests/test_evidence.py -q` and observe failure.
-- [ ] Implement adapters and normalize upstream findings without copying upstream risk score into AppPrism severity. Bundle the tested libmagic runtime for macOS arm64; if unavailable, mark the DEX inventory stage unavailable.
+- [ ] Implement adapters and normalize upstream findings without copying upstream risk score into AppPrism severity. Perform APK manifest, signer and split identity parsing only after Task 3 containment passes. Bundle the tested libmagic runtime for macOS arm64; if unavailable, mark the DEX inventory stage unavailable.
 - [ ] Add 12 stable RKS category IDs with source/version and the published check counts (sum 68). Map an individual check only where its definition is directly accessible, cited, license-reviewed and paired with a test fixture; mark the remaining checks `unmapped`, never claim 68 checks covered from category totals. Do not copy private per-app findings or unlicensed text/data.
 - [ ] Add Android API taxonomy for identifiers, location, contacts/files/media, sensors, install inventory, network/VPN/proxy, background, anti-analysis and integrity; unknown intent stays unknown.
 - [ ] Run targeted and full tests plus deterministic snapshot comparison.
