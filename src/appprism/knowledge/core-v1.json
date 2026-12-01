@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -276,14 +276,18 @@
     {
       "id": "rks-68-method-reference",
       "publisher": "RKS Global",
-      "url": "https://files.rks.global/russian_apps_search_for_vpn_ru.pdf",
-      "upstream_revision": "April 2026 PDF; title and method list 68 checks across 12 categories; checked 2026-12-01",
+      "url": "https://rks.global/files/research/russian_apps_search_for_vpn_ru.pdf",
+      "upstream_revision": "April 2026 canonical 34-page PDF; 68 static checks across 12 categories; includes April 16 update with repeat analysis and dynamic retest, while rankings remain /68; verified 2026-12-01",
       "license_spdx": "CC-BY-SA-4.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
       "covered_material": "bibliographic reference only; no source content is redistributed",
       "redistribution_decision": "reference_only",
       "attribution": "RKS Global, Выявление слежки в 30 популярных российских приложениях, April 2026; CC BY-SA 4.0. No report content is redistributed.",
-      "page_hash_status": "not_hashed: bibliographic reference only; no source content is redistributed"
+      "artifact_sha256": "85ad3e87b0d0271ce978ef70dd05da415a3390879de4404a81e5d24548f2c291",
+      "hash_subject": "exact bytes of the canonical April 2026 Russian PDF",
+      "hash_method": "SHA-256 of exact downloaded PDF bytes",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "verified for provenance; bibliographic reference only, no source content redistributed"
     },
     {
       "id": "localmess-study-reference",
@@ -562,62 +566,141 @@
       {
         "id": "rks68.group.01.package_inventory",
         "check_count": 6,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "api.packages.installed_packages",
+          "api.packages.query_intent_services",
+          "api.packages.query_intent_services_flags"
+        ],
+        "coverage_note": "Package-query API callsites are thematic candidates only; they do not prove a particular inventory was queried, returned, or transmitted."
       },
       {
         "id": "rks68.group.02.vpn_proxy_tor",
         "check_count": 7,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "api.network.vpn_transport_constant",
+          "api.network.vpn_transport_query",
+          "api.network_interface.enumerate",
+          "api.network_interface.get_name",
+          "api.proxy_info.host",
+          "api.proxy.get_default",
+          "api.packages.query_intent_services",
+          "api.packages.query_intent_services_flags"
+        ],
+        "coverage_note": "These API callsites are related to VPN/Proxy checks. PackageManager queryIntentServices confirms only a generic service query; a VPN/Tor-specific intent, returned package identities, use, or result transmission are not established by these signatures alone."
       },
       {
         "id": "rks68.group.03.identifiers_fingerprinting",
         "check_count": 7,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "api.telephony.get_imei",
+          "api.telephony.get_subscriber_id",
+          "api.settings.android_id",
+          "api.build.fingerprint"
+        ],
+        "coverage_note": "Identifier/API references are not equivalent to RKS checks; the value, permission result, use, and transmission remain unknown. Play Integrity tokens are not hardware identifiers."
       },
       {
         "id": "rks68.group.04.geolocation",
         "check_count": 5,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "api.location.last_known",
+          "api.location.request_updates_listener",
+          "api.location.request_updates_pending_intent",
+          "api.location.request_updates_location_request_pending_intent",
+          "api.location.request_updates_location_request_listener",
+          "sdk.appmetrica.set_location_tracking",
+          "sdk.appmetrica.set_location"
+        ],
+        "coverage_note": "Location-related callsites do not prove permission, execution, coordinates, retention, or transmission."
       },
       {
         "id": "rks68.group.05.network_telemetry",
         "check_count": 5,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "sdk.firebase_analytics.log_event",
+          "sdk.sentry_android.init",
+          "sdk.segment_android.track",
+          "sdk.appmetrica.report_event_string",
+          "sdk.appmetrica.report_event_map",
+          "sdk.appmetrica.send_events_buffer",
+          "sdk.firebase_crashlytics.record_exception"
+        ],
+        "coverage_note": "SDK/event callsites do not establish payload, destination, network request, successful delivery, or that a VPN state was included."
       },
       {
         "id": "rks68.group.06.contacts_sms_files",
         "check_count": 6,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "unmapped",
+        "related_rule_ids": [],
+        "coverage_note": "No current AppPrism rule covers contacts, SMS, or file-content access."
       },
       {
         "id": "rks68.group.07.behavioral_analytics",
         "check_count": 6,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "api.sensors.list",
+          "sdk.firebase_analytics.log_event",
+          "sdk.segment_android.track",
+          "sdk.appmetrica.report_event_string",
+          "sdk.appmetrica.report_event_map"
+        ],
+        "coverage_note": "Sensor enumeration and generic event callsites do not prove sensor reads, touch interception, behavioral profiling, or transmission."
       },
       {
         "id": "rks68.group.08.audio_video",
         "check_count": 4,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": ["api.audio.start_recording"],
+        "coverage_note": "The audio API callsite does not prove permission or recording; camera capture has no current rule."
       },
       {
         "id": "rks68.group.09.hidden_transmission",
         "check_count": 6,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": [
+          "sdk.appmetrica.send_events_buffer",
+          "domain.easyprivacy.adjust_app"
+        ],
+        "coverage_note": "A flush call or third-party domain candidate is not an exfiltration finding; no end-to-end source-to-sink path is currently established."
       },
       {
         "id": "rks68.group.10.anti_analysis_root_instrumentation",
         "check_count": 5,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "thematic_only",
+        "related_rule_ids": ["api.debugger.connected", "api.integrity.play_token"],
+        "coverage_note": "Debugger/Integrity API callsites have limited thematic overlap; root, Frida, Xposed, emulator, and /proc checks are not covered."
       },
       {
         "id": "rks68.group.11.legal_context",
         "check_count": 4,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "unmapped",
+        "related_rule_ids": [],
+        "coverage_note": "Legal context and recipient access cannot be inferred from APK API signatures."
       },
       {
         "id": "rks68.group.12.persistence",
         "check_count": 7,
-        "named_check_ids": []
+        "named_check_ids": [],
+        "coverage_relation": "unmapped",
+        "related_rule_ids": [],
+        "coverage_note": "Boot receivers, background services, scheduled jobs, and persistence behavior have no current RKS-related rules."
       }
     ],
     "limitations": "Category counts are reproduced as method coverage metadata only. Individual RKS check definitions are not included or claimed as implemented."

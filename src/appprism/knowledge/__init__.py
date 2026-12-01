@@ -21,6 +21,10 @@ _VERSION_RE = re.compile(
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+_ARTIFACT_HASH_METHODS = {
+    "SHA-256 of exact file bytes at pinned revision",
+    "SHA-256 of exact downloaded PDF bytes",
+}
 _MATCH_KINDS = {
     "class_exact": "class",
     "method_exact": "method",
@@ -134,6 +138,7 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
     data_category_ids = {category["id"] for category in data_categories}
 
     rules = _unique_records(raw.get("rules"), "rule")
+    rule_ids = {rule["id"] for rule in rules}
     for rule in rules:
         if rule.get("category_id") not in category_ids:
             raise KnowledgePackError(f"unknown category for rule {rule['id']}")
@@ -209,6 +214,25 @@ def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:
         != named_total
     ):
         raise KnowledgePackError("duplicate RKS check id")
+    for group in groups:
+        related_rule_ids = group.get("related_rule_ids")
+        relation = group.get("coverage_relation")
+        if (
+            not isinstance(related_rule_ids, list)
+            or not all(isinstance(item, str) for item in related_rule_ids)
+            or len(set(related_rule_ids)) != len(related_rule_ids)
+        ):
+            raise KnowledgePackError("RKS related rule ids must be unique strings")
+        if not set(related_rule_ids) <= rule_ids:
+            raise KnowledgePackError("unknown AppPrism rule in RKS coverage")
+        expected_relation = "thematic_only" if related_rule_ids else "unmapped"
+        if relation != expected_relation:
+            raise KnowledgePackError("RKS coverage relation is inconsistent")
+        if (
+            not isinstance(group.get("coverage_note"), str)
+            or not group["coverage_note"].strip()
+        ):
+            raise KnowledgePackError("RKS coverage note is required")
 
     rks_source_id = rks_method.get("source_id")
     rks_source = source_by_id.get(rks_source_id)
@@ -397,7 +421,7 @@ def _validate_source(source: Mapping[str, Any]) -> None:
         or not _SHA256_RE.fullmatch(source["artifact_sha256"])
         or not isinstance(source["hash_subject"], str)
         or not source["hash_subject"].strip()
-        or source.get("hash_method") != "SHA-256 of exact file bytes at pinned revision"
+        or source.get("hash_method") not in _ARTIFACT_HASH_METHODS
     ):
         raise KnowledgePackError(f"invalid pinned artifact hash for {source['id']}")
 
