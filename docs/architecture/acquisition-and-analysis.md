@@ -18,11 +18,11 @@ Support standalone APK, multiple standalone APKs selected together or imported o
 | ProvenanceEvent | Source, acquisition/import event and outer-member origin |
 | APKMember | Artifact reference, parsed package, full longVersionCode/versionName, split name, base/feature/config role, dependencies, ABI/density/locale/SDK metadata and signature verification |
 | Application | Package identifier with separate signing identities/lineage and listing aliases; display name is not a key |
-| Build | Immutable snapshot of selected APK member hashes for one compatible package/version/signing identity and variant; may be incomplete |
-| Variant | Device/profile/configuration constraints, bundle TOC relationship when verified, and dependency resolution |
-| AnalysisRun | Exact build snapshot, stage outputs, tool/config/model/KB versions and coverage |
+| Build snapshot | Immutable selected member set; identity, compatibility and completeness may be unknown or partial |
+| Resolution | Versioned selection context, device/profile constraints, verified TOC relationship, signer and dependency decisions for a snapshot |
+| AnalysisRun | Exact snapshot and resolution, stage outputs, tool/config/model/KB versions and coverage |
 
-Use a canonical sorted member-hash manifest to derive a stable build snapshot ID. Keep member origin and split role with the snapshot, not only a concatenated file hash. Identical artifacts reuse bytes without losing provenance. Adding a newly found split creates a new snapshot; historical runs stay attached to their original snapshot. Never group different versions simply because their package names agree.
+Use a versioned canonical sorted member-hash manifest to derive a stable content snapshot ID. Store the versioned resolution context separately: the same member set may have different device profiles or unresolved choices. A snapshot ID alone does not assert compatibility, verified identity or installability. Keep member origin and split role with the snapshot, not only a concatenated file hash. Identical artifacts reuse bytes without losing provenance. Adding a newly found split creates a new snapshot; historical runs retain their original snapshot and resolution. Never group different versions simply because their package names agree.
 
 ## Grouping and compatibility
 

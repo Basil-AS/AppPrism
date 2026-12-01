@@ -10,6 +10,8 @@ Six publicly available F-Droid APKs from 51 to 321 MiB were staged outside the r
 
 Metrics below are observed ranges from one run per case (except one retry), with cold image setup excluded. RSS collection differs by tool, and limits were not identical; use the results for order-of-magnitude planning, not fine-grained ranking. APK names, hashes, raw reports, source dumps, and app-specific findings are intentionally excluded.
 
+A separate exploratory Androguard 4.1.4 adapter retained the full DEX model in memory. An uncapped pass exceeded a 2 GiB limit; six bounded large-input passes all returned partial at configured observation caps. These timings do not establish full coverage or detector accuracy. The prototype's offset units and exact configured field limit require independent verification before reuse; use segment-level processing and explicit coverage rather than adopting its global caps as defaults.
+
 ## Results
 
 | Tool and mode | Completed | Wall time | Peak memory | Observed coverage and limitations |
