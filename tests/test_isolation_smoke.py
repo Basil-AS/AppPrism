@@ -318,3 +318,55 @@ def test_cleanup_fails_if_colima_profile_still_exists(tmp_path, monkeypatch):
 
     assert not shared.exists()
     assert not sentinel.exists()
+
+
+def test_run_error_includes_bounded_captured_stderr(monkeypatch):
+    from scripts.isolation_smoke import _run
+
+    def fake_run(command, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, command, output="startup stdout", stderr="VZ startup cause"
+        )
+
+    monkeypatch.setattr("scripts.isolation_smoke.subprocess.run", fake_run)
+    with pytest.raises(RuntimeError, match="VZ startup cause") as error:
+        _run(["colima", "start"])
+
+    assert "exit code 1" in str(error.value)
+    assert "startup stdout" in str(error.value)
+
+
+def test_cleanup_tolerates_missing_docker_context_but_deletes_profile(
+    tmp_path, monkeypatch
+):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[:3] == ["docker", "--context", "colima-profile"]:
+            return subprocess.CompletedProcess(
+                command,
+                1,
+                stdout="",
+                stderr='context "colima-profile": context not found',
+            )
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("scripts.isolation_smoke.subprocess.run", fake_run)
+    shared = tmp_path / "shared"
+    sentinel = tmp_path / "sentinel"
+    shared.mkdir()
+    sentinel.mkdir()
+
+    cleanup_profile(
+        profile="profile",
+        docker_context="colima-profile",
+        shared_root=shared,
+        sentinel_root=sentinel,
+        start_attempted=True,
+    )
+
+    assert ["colima", "--profile", "profile", "delete", "--data", "--force"] in calls
+    assert ["colima", "list", "--json"] in calls
+    assert not shared.exists()
+    assert not sentinel.exists()

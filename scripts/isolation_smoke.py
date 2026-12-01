@@ -309,7 +309,8 @@ def cleanup_profile(
                 timeout=20,
             )
             if listing.returncode:
-                errors.append(f"docker ps failed: {listing.stderr[-1000:]}")
+                if "context not found" not in listing.stderr:
+                    errors.append(f"docker ps failed: {listing.stderr[-1000:]}")
             else:
                 for container_id in listing.stdout.splitlines():
                     try:
@@ -396,9 +397,17 @@ def cleanup_profile(
 
 
 def _run(command: Sequence[str], *, timeout: float = 120) -> str:
-    result = subprocess.run(
-        list(command), check=True, capture_output=True, text=True, timeout=timeout
-    )
+    try:
+        result = subprocess.run(
+            list(command), check=True, capture_output=True, text=True, timeout=timeout
+        )
+    except subprocess.CalledProcessError as exc:
+        stdout = (exc.stdout or "")[-2000:]
+        stderr = (exc.stderr or "")[-2000:]
+        raise RuntimeError(
+            f"command failed with exit code {exc.returncode}: {list(command)!r}\n"
+            f"stdout: {stdout}\nstderr: {stderr}"
+        ) from exc
     return result.stdout
 
 
