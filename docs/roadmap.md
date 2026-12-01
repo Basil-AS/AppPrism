@@ -1,0 +1,47 @@
+# AppPrism: поэтапный roadmap
+
+**Статус:** исполняемый roadmap. Текущий план вертикального статического релиза: [`2026-12-01-appprism-local-analysis.md`](superpowers/plans/2026-12-01-appprism-local-analysis.md). Технические факты: [`research/tool-spikes.md`](research/tool-spikes.md) и [`research/source-capability-matrix.md`](research/source-capability-matrix.md). Завершённые spikes не считаются feature implementation.
+
+| Этап | Результат | Зависимости | Проверки и критерии завершения |
+|---|---|---|---|
+| 0. Scope / design | macOS-first, local-first browser UI, static MVP, later dynamic analysis, evidence semantics and license/source constraints. | User approved direction and latest autonomous completion request. | Done. Architecture updated with spike facts; user-level workflow policy remains outside repo. |
+| 1. Spikes / source gate | Six analyzer spikes, nine source capability checks, four downloader repo checks. | Permissioned F-Droid sample; no APK redistribution. | Done for one APK/source metadata. Accuracy, broader performance corpus and sandbox containment remain open gates; no unsupported precision claims. |
+| 2. Local catalog and safe import | Private local app/version archive, SHA-256 dedup, APK/split recognition, signer state, batch import. | First product plan Tasks 1–3. | Preserve original bytes/provenance; malformed/partial artifacts visible; analysis disabled unless the macOS containment test passes. |
+| 3. Static analysis / evidence | Quick, Standard, Deep; curated RKS-68 and Android API taxonomy; MobSF/Quark/JADX optional workers. | Tasks 3–5; offline, resource-bounded worker config. | E0–E2 only; parser/time/resource failures are partial; negative fixtures and manually reviewed false-positive checks. |
+| 4. Browser UX / version comparison | Library, import, reports/evidence, batch queue, historical and cross-app comparison, sanitized export. | Tasks 5, 6, 8. | Distinguish artifact change from KB/analyzer change; responsive UI works without external assets or internet. |
+| 5. Source/KB refresh pipeline | F-Droid signed index; other sources manual-only/disabled until rights; provenance/license-gated KB updates and selective reanalysis. | Tasks 4, 6, 7. | Signed-index verification, deterministic packs, rule regression; update repeats only dependent analysis stages. |
+| 6. Static stable macOS release | Installed-use package, migrations/backups, CI/release automation, SBOM and security guidance. | Task 9, independent code review and release PR. | Fresh profile installs, imports owned/test APK, Quick/Standard, compare, export, backup/restore; CI passes; tagged public release. |
+| 7. Knowledge quality and additional sources | Larger permissioned benchmark, tracker/SDK taxonomy expansion, privacy policy claim layer, allowed APIs/adapters. | Stable local core; source-specific terms and data-license decision. | Per-field provenance/license; precision/recall on labeled corpus; no copying unknown-license datasets. |
+| 8. Dynamic analysis | Optional isolated emulator worker, scenario runner, Frida hooks, network/performance traces. | Separate design plan, device/image budget and threat-model review. | E3 only for explicit scenario/capture point; reset, network policy, CPU/RAM/time/disk limits; non-observation clearly bounded. |
+| 9. Advanced coverage / platform parity | FlowDroid/native/dataflow; Linux worker; Perfetto/performance analysis; privacy-policy comparison and automation. | Demonstrated user value, repeatable benchmark and legal/security review per module. | Each module ships independently behind PR/review/CI and preserves local-first default. |
+
+## Cross-cutting CI/CD and release policy
+
+- `develop` integrates approved feature PRs; `main` contains release-ready history; feature/release/hotfix branches remain short-lived.
+- Feature PRs target `develop`; merge only after review and all required CI checks pass. Release PRs target `main`; hotfix PRs target `main` and are back-merged to `develop` through PR after checks. No direct feature work on `main`/`develop`.
+- PR pipeline: format/lint, unit/schema/golden tests, static checks, dependency/license/SBOM policy, docs/link checks, build/package smoke tests where deterministic. Current draft PR #1 has no CI yet; Task 1 installs project workflows before product feature PRs.
+- CI fixtures are synthetic or permitted owned samples; external APK databases are not fetched in public CI.
+- Release PR from `develop` into `main`, versioned tag, generated changelog/SBOM, SHA-256 checksums and GitHub artifact attestations/provenance are required. Apple codesign/notarization is enabled only with verified Apple signing credentials; an unsigned macOS archive must be clearly labeled and accompanied by its attestation/checksum. Hotfix follows branch → PR to `main` → release tag → PR back to `develop`.
+- If a step cannot run in public CI (private corpus, emulator cost, secret), mark it explicitly; never log auth or store private APKs in public artifacts.
+- No remote deployment target is planned. Desktop packaging/release is the public CD target; dynamic images/source KB are versioned, checksummed releases with review gates.
+
+## Validation and benchmark method
+
+Before committing to stack or performance targets, define a fixed, permissioned corpus split into tiny fixtures, normal apps, obfuscated/native cases and version pairs; store only hashes/metadata or obtain permission for private binaries. Freeze tool/OS/device/KB versions and test scenarios. Report per phase: import/parse/decompile/taint time, peak RSS, disk expansion, queue throughput, failure/timeout rate, false-positive review rate, static/runtime coverage and repeatability. Do not compare vendor headline scores or report sample numbers without reproducible local runs.
+
+Compare:
+
+- Androguard parser/extractor vs MobSF report integration for the same artifact set;
+- optional FlowDroid time/coverage vs simpler callsite matching;
+- Python local server + browser UI vs Tauri wrapper vs Qt UI on startup, packaging, memory and accessibility;
+- SQLite metadata path at expected one-user volume vs DuckDB/Parquet for analysis batches; PostgreSQL only if multi-user service is chosen;
+- worker process vs container runtime on each supported OS.
+
+## Stop conditions
+
+- License/provenance of required knowledge or binary cannot be established.
+- Worker can access user secrets or write outside its job root.
+- A privacy claim is shown without a retrievable evidence record.
+- APK signature/status is overwritten or a split set is silently transformed.
+- Public CI requires private APKs, user credentials or uncensored raw network traces.
+- Performance targets are claimed without a pinned benchmark corpus and environment.
