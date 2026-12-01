@@ -4,7 +4,7 @@
 
 **Goal:** Deliver a usable macOS-first local browser app for private APK import, reproducible static analysis, evidence review, batch operation, and version/app comparisons.
 
-**Architecture:** A single local Python service owns SQLite/content storage, bounded worker jobs, the knowledge pack, and a loopback-only API. A compiled React/TypeScript browser UI talks only to that service. Parsers run in a macOS sandbox profile with deny-network and bounded file/resource access; analyzer adapters normalize immutable evidence records. MobSF/Quark/JADX are optional pinned workers and do not determine the main UI's verdict.
+**Architecture:** A single local Python service owns SQLite/content storage, bounded worker jobs, the knowledge pack, and a loopback-only API. A compiled React/TypeScript browser UI talks only to that service. Untrusted parsers run in a Linux VM/container with deny-network and bounded file/resource access; the macOS host mounts only an isolated job directory into the VM. Analyzer adapters normalize immutable evidence records. MobSF/Quark/JADX are optional pinned workers and do not determine the main UI's verdict.
 
 **Tech Stack:** Python 3.13, FastAPI/Uvicorn, SQLite/FTS, Pydantic, React/TypeScript/Vite, pytest/Ruff, Vitest/Testing Library, GitHub Actions.
 
@@ -77,30 +77,49 @@
 - [ ] Run the targeted tests and all current tests.
 - [ ] Commit `feat: add private content-addressed artifact catalog`.
 
-### Task 3: macOS parser worker containment
+### Task 3: Independent local-service and parser-isolation gates
+
+This task has two independently testable deliverables. Browser/API security does not prove parser isolation, and a parser sandbox does not prevent browser CSRF or DNS rebinding.
+
+#### Task 3a: Local API trust boundary
 
 **Files:**
-- Create: `src/appprism/workers/sandbox_macos.py`, `src/appprism/workers/runner.py`, `src/appprism/workers/profiles/appprism-static.sb`, `tests/test_sandbox_macos.py`, `tests/test_worker_runner.py`, `src/appprism/api_security.py`, `tests/test_api_security.py`
-- Modify: `SECURITY.md`
+- Create: `src/appprism/api_security.py`, `tests/test_api_security.py`
+- Modify: `src/appprism/cli.py`, `SECURITY.md`
 
 **Interfaces:**
-- `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
-- Each job receives read-only input, a fresh writable job directory, minimal environment, no inherited credentials/SSH/home, deny-by-default network, process-group timeout/termination, file/output caps.
 - `appprism open` creates a one-time 256-bit bootstrap secret held in process memory and opens `http://127.0.0.1:<port>/#<secret>`; same-origin UI consumes/removes the fragment and exchanges it once for an in-memory bearer token. No token is stored in SQLite, URLs after bootstrap, logs, or referrers.
 - API rejects unexpected Host/Origin, requires bearer token for reads and mutations, checks same-origin on state-changing requests, sends restrictive CSP, and never accepts arbitrary caller-provided URLs/ports.
 
-- [ ] Target macOS 15+ arm64 and run policy tests on macOS 15 CI before making that floor public. Write containment tests proving read-only input, no write outside job dir, no outbound socket/DNS, no access to a sentinel home secret, hostile symlink/path escape, timeout and cleanup. Use only owned helper executables.
 - [ ] Write local-service attack tests for hostile Host headers, DNS rebinding to loopback, browser Origin mismatch, CSRF, one-time token bootstrap/reuse, content security policy and requests to arbitrary local ports; require same-origin UI and no permissive CORS. Bind only `127.0.0.1`, never wildcard/IPv6 unspecified; serve UI and API on one origin.
-- [ ] Run `uv run pytest tests/test_sandbox_macos.py tests/test_worker_runner.py -q` and confirm each isolation property fails without policy enforcement.
-- [ ] Implement and experimentally inspect the Seatbelt profile on macOS 15. Verify Host/Origin checks and token bootstrap in the packaged app. If a property cannot be enforced, do not claim containment; gate APK parsing off and revisit an app-sandbox/container distribution boundary.
-- [ ] Repeat tests on macOS in CI and document policy coverage limits in `SECURITY.md`.
-- [ ] Commit `feat: isolate static parser workers on macOS`.
+- [ ] Run focused local API tests and packaged-service browser bootstrap tests; do not rely on CORS alone to block a hostile Origin.
+- [ ] Commit the API boundary independently of worker isolation.
+
+#### Task 3b: Parser isolation feasibility and implementation gate
+
+**Files:**
+- Create: `src/appprism/workers/runner.py`, a selected platform backend under `src/appprism/workers/`, `tests/test_worker_runner.py`, `tests/test_sandbox_macos.py`, and owned spike helpers under `scripts/isolation-spike/` as warranted.
+- Modify: `SECURITY.md`
+
+**Contract:**
+- `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
+- A worker sees a read-only input, a fresh job output area, minimal environment, no inherited credentials/SSH/home, deny-by-default network and DNS, bounded processes/output/files/time, and explicit cleanup.
+- Spike outcomes: Seatbelt deny-default crashed on macOS 27 and its permissive profile failed the outside-write boundary; a basic App Sandbox helper denied the required fixture/job paths without a broker. Colima/VZ passed owned filesystem, network/DNS, symlink, resource-cap, one-second timeout, child-process cleanup, and narrow-mount persistence probes on macOS 27; Apple's container CLI passed locally but is not a macOS 15 candidate because its networking support is unavailable there. These are local-host facts, not macOS 15 CI proof. See [`docs/research/parser-isolation-spike.md`](../../research/parser-isolation-spike.md).
+- Implement Colima/VZ as the macOS 15+ candidate behind a worker-runtime interface. Pin runtime/image versions and digests, mount only a dedicated per-job root (never the user's home), give the APK input a read-only mount and output a separate bounded writable mount, deny worker network, drop capabilities, set memory/CPU/PID/file/open-file limits, and use an outer supervisor that kills descendants and force-removes the named guest/container on timeout or cancellation. Keep analysis disabled until the macOS 15 CI smoke gate and adversarial cleanup tests pass.
+
+- [ ] Write owned-helper tests for input read, job-only writes, home/SSH/Git sentinel reads, outside writes, socket/DNS, symlink/path escape, uncontrolled descendants, timeout, output cap and cleanup.
+- [ ] Add a pinned Colima/VZ setup and worker supervisor with unique job names, timeout/cancellation, capped output, descendant cleanup and a postcondition that no guest remains; keep runtime installation/setup explicit.
+- [ ] Run positive and negative owned-helper controls on macOS 15 arm64 CI and current macOS: input read succeeds/input write fails; job output succeeds/outside writes and home/SSH/Git sentinel reads fail; DNS/TCP fail; symlink escape fails; memory/CPU/PID/file/open-file limits hold; timeout and cancellation leave no guest or descendants.
+- [ ] Preserve Seatbelt/App Sandbox rejection as measured alternatives. Continue API, knowledge, source, UI and fixture work independently while the CI gate is pending; do not run APK-aware code outside the VM/container that passes the gates.
+- [ ] Document only the measured boundary and its limits; keep analysis unavailable for any unproven worker path.
+- [ ] Commit a gate result and selected implementation (or a precise, evidence-backed platform limitation) before running analyzers on downloaded APKs.
 
 ### Task 4: Fast static extraction and evidence schema
 
 **Files:**
 - Create: `src/appprism/analyzers/base.py`, `src/appprism/analyzers/apksleuth.py`, `src/appprism/analyzers/androguard.py`, `src/appprism/evidence.py`, `src/appprism/normalization.py`, `tests/test_apksleuth_adapter.py`, `tests/test_androguard_adapter.py`, `tests/test_evidence.py`
 - Create: `knowledge/schema.json`, `knowledge/packs/rks-method-v1.yaml`, `knowledge/packs/android-api-v1.yaml`, `tests/fixtures/analysis/README.md`
+- Create: `scripts/benchmark_analyzers.py`, `benchmarks/README.md`
 - Modify: `pyproject.toml`, `docs/architecture/evidence-and-knowledge-base.md`
 
 **Interfaces:**
@@ -108,11 +127,15 @@
 - `Evidence` includes stable finding ID, E0/E1/E2 tier, source/tool/config/KB/artifact hashes, location, confidence rationale, and `limitations`.
 - `KnowledgePack.compile(revision) -> KnowledgeSnapshot` is deterministic and license-gated.
 
-- [ ] Write tests for ApkSleuth output from an owned synthetic APK, Androguard class/string extraction with absent/partial DEX fields, missing libmagic, JSON corruption and no implicit E2 promotion; write positive/negative rules for API presence vs callsite and unused permission.
+- [ ] Write tests for ApkSleuth output from an owned synthetic APK, Androguard class/string extraction with absent/partial DEX fields, missing libmagic, JSON corruption and no implicit E2 promotion; write positive/negative rules for API presence vs callsite, unused permission, tracker SDK markers, VPN/proxy detection, telemetry fields, and source-to-network-sink links.
 - [ ] Run `uv run pytest tests/test_apksleuth_adapter.py tests/test_androguard_adapter.py tests/test_evidence.py -q` and observe failure.
 - [ ] Implement adapters and normalize upstream findings without copying upstream risk score into AppPrism severity. Perform APK manifest, signer and split identity parsing only after Task 3 containment passes. Bundle the tested libmagic runtime for macOS arm64; if unavailable, mark the DEX inventory stage unavailable.
 - [ ] Add 12 stable RKS category IDs with source/version and the published check counts (sum 68). Map an individual check only where its definition is directly accessible, cited, license-reviewed and paired with a test fixture; mark the remaining checks `unmapped`, never claim 68 checks covered from category totals. Do not copy private per-app findings or unlicensed text/data.
 - [ ] Add Android API taxonomy for identifiers, location, contacts/files/media, sensors, install inventory, network/VPN/proxy, background, anti-analysis and integrity; unknown intent stays unknown.
+- [ ] Extend the existing one-APK tool spike to a reproducible corpus of at least 20 real open-source APKs including at least 6 large packages (>50 MiB), with each candidate drawn from a signature-verified repository index and hash-pinned. Keep APK binaries and per-app private evidence outside Git/CI. Include owned synthetic positive and negative APKs with exact expected outcomes.
+- [ ] Compare ApkSleuth, Androguard, ApkHound, MobSF, JADX and Quark on the same permitted corpus: wall time, CPU time, peak RSS, cold setup, DEX/class/callsite/string coverage, tool errors and decompilation failures. Repeat runs and record versions, config, VM/container limits, artifact hash and availability/limitations; do not compare incomparable outputs as a single accuracy score.
+- [ ] Measure precision/recall only on individually source-reviewed ground truth and owned fixtures. For real apps, label the claim scope and evidence tier; unknown/dead code and missing native coverage remain `unknown`, not false negatives. Include false-positive controls for benign VPN APIs, generic analytics, permission-only presence, unused code, ordinary loopback, and shared domains.
+- [ ] Record benchmark methodology and compact aggregate results only. Never commit downloaded APKs, credentials, or per-app private analysis reports.
 - [ ] Run targeted and full tests plus deterministic snapshot comparison.
 - [ ] Commit `feat: add normalized evidence and curated knowledge packs`.
 
