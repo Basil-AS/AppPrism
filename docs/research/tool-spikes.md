@@ -1,5 +1,7 @@
 # Технические spikes Android-анализаторов
 
+> Historical experiment. Profile recommendations in this record describe the original experiment; current component choices and release order are defined by the [analysis pipeline](../architecture/analysis-pipeline.md) and [implementation plan](../implementation-plan.md). Measured results are retained.
+
 **Дата:** 1 декабря 2026 г. **Статус:** реальные локальные smoke/benchmark пробы, не оценка точности. Шесть инструментов запущены на одном и том же APK; точность и ложные срабатывания нельзя оценить по одной положительной пробе.
 
 ## Проба и воспроизводимость

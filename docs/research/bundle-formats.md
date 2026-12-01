@@ -10,3 +10,7 @@
 | APKM | APKMirror bundle layout has `base.apk` plus split APKs; observed parser code also handles `info.json`, OBB, and `.idsig` sidecars. | Require a root `base.apk` as a format/layout marker; retain APK candidates and opaque sidecars as separate hashes. Do not equate any container-level metadata/signature with verification of each app APK. [App Manager APKM parser](https://github.com/MuntashirAkon/AppManager/blob/dc4154f4c04399602895f31f9390bb66b25ea8a0/app/src/main/java/io/github/muntashirakon/AppManager/apk/ApkFile.java) |
 
 The import tests generate small ZIPs with opaque synthetic bytes for APK members. They exercise path safety, member bounds, exact-byte hashing, and layout recognition only. They are not valid signed Android packages. Package name, full version code, signer set, required/optional splits, and device-profile completeness remain unresolved until the macOS containment gate and real binary parser/verifier are implemented and tested.
+
+## Standalone split sets
+
+Related APKs may arrive as individual files, not a container, including across imports. Treat container inventory as only one source of candidates. Group using parsed manifest, full version code, verified current signer compatibility and variant/dependency information; resolve ambiguity explicitly. A missing base or unknown expected set is partial/unknown, and ABI/language/density members without DEX can still be valid. See the normative [build and split contract](../architecture/acquisition-and-analysis.md).

@@ -1,5 +1,7 @@
 # Large APK tool benchmark
 
+> Historical experiment. Profile recommendations in this record describe the original experiment; current component choices and release order are defined by the [analysis pipeline](../architecture/analysis-pipeline.md) and [implementation plan](../implementation-plan.md). Measured results are retained.
+
 **Run:** 1 December 2026 · **Purpose:** practical coverage, runtime and memory comparison for static-analysis planning. This is not an accuracy benchmark.
 
 ## Method

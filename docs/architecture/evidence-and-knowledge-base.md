@@ -1,11 +1,11 @@
 # Evidence model и versioned knowledge base
 
-**Статус:** целевая спецификация knowledge base для реализации; записи публикуются только при наличии проверенной provenance и license decision.
+**Статус:** целевая спецификация; текущий core-v1 1.0.7 содержит 49 правил. Расширение основано на [исследовании корпуса](../research/privacy-corpus-static.md) и [analysis pipeline](analysis-pipeline.md); будущие возможности не считаются реализованными. Записи публикуются только при проверенных provenance и license decision.
 
 ## Два независимых слоя
 
 1. **Knowledge layer** описывает внешнее знание: SDK signatures, publisher/developer, domains, aliases, Android APIs, data categories, behavioral patterns, policies, rule provenance и reuse license.
-2. **Observation layer** описывает конкретный APK/build/run: что данный анализатор нашёл в этом artifact или что произошло в воспроизводимом сценарии.
+2. **Observation layer** описывает конкретный build/run/member: извлечённый факт с точной координатой, включая инструкции, разрешённые аргументы, декларации, конфигурацию, события и покрытие. Relation связывает наблюдения с явным методом и неопределённостью; Finding — интерпретация по версионированному правилу, EvidenceRef — ссылка на проверяемое наблюдение/отношение. Хранить факты отдельно от интерпретации, связывать их с неизменяемым набором split members.
 
 Knowledge entry сама по себе не доказывает поведение приложения. Нельзя превратить внешний список доменов или SDK в app finding без зафиксированного совпадения и границы метода.
 
@@ -38,6 +38,24 @@ Knowledge entry сама по себе не доказывает поведен�
 
 В CI каждая проверка получает стабильный ID и статус `covered`, `partial`, `unsupported` или `blocked_by_data_license`. Матрица тестов указывает expected tier и ожидаемый negative behavior. Версия matrix и KB manifest записываются в каждый report; новый pack может инициировать повторный анализ только тех этапов, чьи normalized evidence зависит от этого pack.
 
+## Приоритеты расширения по результатам исследования
+
+| Pack / capability | Предлагаемое покрытие | Контроль ложных срабатываний |
+|---|---|---|
+| android.network.vpn | hasTransport / hasCapability с resolved argument, legacy network type, network callbacks, VpnService query и interface state | Не VPN transport, unknown constant, VPN creation, обычная классификация сети |
+| android.network.proxy | ProxyInfo host/port, LinkProperties, system properties / settings, ProxySelector | Null/default, reflection Proxy, строка без передачи в API |
+| android.network.topology | Link addresses, routes, DNS, MTU, network selection, socket/client binding, native imports | Local address ≠ public IP; routing capability ≠ bypass; normal WebRTC |
+| privacy.identity | Android ID через getString с аргументом, ad/App Set/installation IDs, telephony overloads, device properties, scoped/resettable IDs, profile/session IDs | API restrictions, permission denied, null, local random ID, disabled consent |
+| privacy.device | Installed apps/queries, input methods/accessibility, sensors, location, media, contacts/files, hardware, lifecycle/background | Manifest declaration ≠ granted access; generic system usage |
+| telemetry.schema | Map/Pair/JSON, serializer field/getter relations, DTO/protobuf attributes, event names, SDK wrappers, source-to-field links | Unpopulated field, local-only map, unrelated literal, unknown recipient |
+| telemetry.lifecycle | Activation/defaults, consent flags, event triggers, queue/batch/flush/retry, crash/performance/logging/metrics | Disabled SDK/config, mere scheduler, no observed frequency |
+| sdk.identity | First/third-party attribution, aliases/versions, advertising/attribution, analytics, diagnostics, identity, transport, security/antifraud, push | Referenced vs defined vs active; relocated code; no match ≠ absent |
+| native.asset | ELF, ABI, JNI, Flutter/Dart AOT, JS/WebView, assets/configs | Import/string only; missing base and opaque assets; no execution claim |
+
+Current exact-match rules remain a compatibility layer. Extend with typed rule predicates for resolved arguments, method overloads, relations and composition, not arbitrary executable code. Compile/index exact signatures and candidate predicates; evaluate unknown separately from false. Each rule has stable ID, semantics, provenance, required observation types, minimum coverage, modality, tier ceiling, positive and negative fixtures, and version/config applicability. Do not claim a VPN-specific check from hasTransport alone or a successful Android ID read from a static call.
+
+Add independent evidence dimensions: argument_resolution, local_flow, interprocedural_flow, reachability, execution_observed, payload_observed, destination_attribution, identity_linkage, consent_state and per-member coverage. Local relation evidence may support an E1 finding without asserting a complete E2 path. Model field presence, population, actual serialization, recipient and observed transfer separately. Measure precision/recall only on labeled fixtures; aggregate private corpus matches are not accuracy. Keep RKS thematic crosswalk and individual-check coverage distinct (68 published checks, zero individually mapped in the measured core pack). No hardcoded proprietary application logic or private corpus strings in distributed rules.
+
 ## Градация evidence
 
 Предложенная внутренняя шкала — это продуктовая модель, не метрика какого-либо внешнего стандарта.
@@ -48,7 +66,7 @@ Knowledge entry сама по себе не доказывает поведен�
 | E1 | Статический callsite | Bytecode/native reference содержит вызов/доступ к API с file, method, offset и вызванным символом. | Что путь достижим или вызван на устройстве. |
 | E2 | Выведенный путь | Статический анализ вывел source → transformation/intermediate → sink/endpoint по указанным models. | Что поток случился в конкретном пользовательском запуске; полноту framework/obfuscation/native coverage. |
 | E3 | Наблюдённое событие | В конкретном запуске зафиксирован один явно названный тип события: API call/arguments/return; DNS/TCP/TLS/HTTP connection metadata; payload bytes/content if visible; OS/performance trace. У события есть capture point, event ID, timestamp precision, artifact/device/scenario/tool hashes. | Эти типы событий не эквивалентны; hostname/connection не доказывают payload content, и аргументы API не доказывают сетевую передачу. Не покрывает необработанные hooks и другие сценарии. |
-| E4 | Воспроизводимость, ортогональная шкала | Тот же event повторён на той же зафиксированной комбинации artifact/device/scenario/tool/network profile. Хранится отдельным `reproducibility_status`, а не как «более высокий уровень правды». | Повторяемость не доказывает, что конкретный static path вызвал сетевой event или что в соединении передано конкретное поле. |
+Воспроизводимость хранится отдельным полем reproducibility_status, а не новым уровнем E4. Повторяемость не доказывает causal data flow.
 
 Связь `source → data → sink/destination` — отдельное проверяемое утверждение `DataFlowLink`. Для него указываются обе стороны, correlation mechanism (taint path, runtime object/trace correlation, decrypted payload match, controlled token, other), evidence IDs и ограничения. Нельзя создавать link только из совпадающего времени или из статического пути плюс соседнего сетевого соединения.
 
