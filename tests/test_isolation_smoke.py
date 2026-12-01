@@ -370,3 +370,18 @@ def test_cleanup_tolerates_missing_docker_context_but_deletes_profile(
     assert ["colima", "list", "--json"] in calls
     assert not shared.exists()
     assert not sentinel.exists()
+
+
+def test_colima_start_error_includes_hostagent_log_tail(tmp_path, monkeypatch):
+    from scripts import isolation_smoke
+
+    log_dir = tmp_path / ".colima" / "_lima" / "colima-profile"
+    log_dir.mkdir(parents=True)
+    (log_dir / "ha.stderr.log").write_text("VZ hostagent detail\n")
+    monkeypatch.setattr(isolation_smoke.Path, "home", lambda: tmp_path)
+
+    diagnostics = isolation_smoke._colima_startup_diagnostics(
+        ["colima", "--profile", "profile", "start"]
+    )
+
+    assert "VZ hostagent detail" in diagnostics

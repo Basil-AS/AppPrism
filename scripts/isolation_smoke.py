@@ -404,11 +404,34 @@ def _run(command: Sequence[str], *, timeout: float = 120) -> str:
     except subprocess.CalledProcessError as exc:
         stdout = (exc.stdout or "")[-2000:]
         stderr = (exc.stderr or "")[-2000:]
+        startup_logs = _colima_startup_diagnostics(command)
         raise RuntimeError(
             f"command failed with exit code {exc.returncode}: {list(command)!r}\n"
-            f"stdout: {stdout}\nstderr: {stderr}"
+            f"stdout: {stdout}\nstderr: {stderr}{startup_logs}"
         ) from exc
     return result.stdout
+
+
+def _colima_startup_diagnostics(command: Sequence[str]) -> str:
+    if not (command and command[0] == "colima" and "start" in command):
+        return ""
+    try:
+        profile_index = command.index("--profile") + 1
+        profile = command[profile_index]
+    except (ValueError, IndexError):
+        return ""
+
+    log_dir = Path.home() / ".colima" / "_lima" / f"colima-{profile}"
+    paths = [log_dir / "ha.stderr.log", *sorted(log_dir.glob("serial*.log"))]
+    excerpts = []
+    for path in paths:
+        try:
+            tail = path.read_bytes()[-4000:].decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        if tail.strip():
+            excerpts.append(f"\n{path.name} (tail):\n{tail}")
+    return "\nVZ startup logs:" + "".join(excerpts) if excerpts else ""
 
 
 def _verify_host() -> None:
