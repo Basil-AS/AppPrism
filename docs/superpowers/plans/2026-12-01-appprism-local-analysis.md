@@ -77,24 +77,41 @@
 - [ ] Run the targeted tests and all current tests.
 - [ ] Commit `feat: add private content-addressed artifact catalog`.
 
-### Task 3: macOS parser worker containment
+### Task 3: Independent local-service and parser-isolation gates
+
+This task has two independently testable deliverables. Browser/API security does not prove parser isolation, and a parser sandbox does not prevent browser CSRF or DNS rebinding.
+
+#### Task 3a: Local API trust boundary
 
 **Files:**
-- Create: `src/appprism/workers/sandbox_macos.py`, `src/appprism/workers/runner.py`, `src/appprism/workers/profiles/appprism-static.sb`, `tests/test_sandbox_macos.py`, `tests/test_worker_runner.py`, `src/appprism/api_security.py`, `tests/test_api_security.py`
-- Modify: `SECURITY.md`
+- Create: `src/appprism/api_security.py`, `tests/test_api_security.py`
+- Modify: `src/appprism/cli.py`, `SECURITY.md`
 
 **Interfaces:**
-- `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
-- Each job receives read-only input, a fresh writable job directory, minimal environment, no inherited credentials/SSH/home, deny-by-default network, process-group timeout/termination, file/output caps.
 - `appprism open` creates a one-time 256-bit bootstrap secret held in process memory and opens `http://127.0.0.1:<port>/#<secret>`; same-origin UI consumes/removes the fragment and exchanges it once for an in-memory bearer token. No token is stored in SQLite, URLs after bootstrap, logs, or referrers.
 - API rejects unexpected Host/Origin, requires bearer token for reads and mutations, checks same-origin on state-changing requests, sends restrictive CSP, and never accepts arbitrary caller-provided URLs/ports.
 
-- [ ] Target macOS 15+ arm64 and run policy tests on macOS 15 CI before making that floor public. Write containment tests proving read-only input, no write outside job dir, no outbound socket/DNS, no access to a sentinel home secret, hostile symlink/path escape, timeout and cleanup. Use only owned helper executables.
 - [ ] Write local-service attack tests for hostile Host headers, DNS rebinding to loopback, browser Origin mismatch, CSRF, one-time token bootstrap/reuse, content security policy and requests to arbitrary local ports; require same-origin UI and no permissive CORS. Bind only `127.0.0.1`, never wildcard/IPv6 unspecified; serve UI and API on one origin.
-- [ ] Run `uv run pytest tests/test_sandbox_macos.py tests/test_worker_runner.py -q` and confirm each isolation property fails without policy enforcement.
-- [ ] Implement and experimentally inspect the Seatbelt profile on macOS 15. Verify Host/Origin checks and token bootstrap in the packaged app. If a property cannot be enforced, do not claim containment; gate APK parsing off and revisit an app-sandbox/container distribution boundary.
-- [ ] Repeat tests on macOS in CI and document policy coverage limits in `SECURITY.md`.
-- [ ] Commit `feat: isolate static parser workers on macOS`.
+- [ ] Run focused local API tests and packaged-service browser bootstrap tests; do not rely on CORS alone to block a hostile Origin.
+- [ ] Commit the API boundary independently of worker isolation.
+
+#### Task 3b: Parser isolation feasibility and implementation gate
+
+**Files:**
+- Create: `src/appprism/workers/runner.py`, a selected platform backend under `src/appprism/workers/`, `tests/test_worker_runner.py`, `tests/test_sandbox_macos.py`, and owned spike helpers under `scripts/isolation-spike/` as warranted.
+- Modify: `SECURITY.md`
+
+**Contract:**
+- `run_isolated(command: Sequence[str], input_path: Path, job_dir: Path, limits: ResourceLimits) -> WorkerResult` uses argument arrays only and returns exit/output/timeout/resource/cleanup status.
+- A worker sees a read-only input, a fresh job output area, minimal environment, no inherited credentials/SSH/home, deny-by-default network and DNS, bounded processes/output/files/time, and explicit cleanup.
+- Compare Seatbelt, an App Sandbox helper, and a Linux container/VM on macOS 15 arm64 plus current developer macOS. Select the simplest boundary that passes the same adversarial gates; do not keep Seatbelt by default or exclude VM/container solely because it adds setup.
+
+- [ ] Write owned-helper tests for input read, job-only writes, home/SSH/Git sentinel reads, outside writes, socket/DNS, symlink/path escape, uncontrolled descendants, timeout, output cap and cleanup.
+- [ ] Measure setup/runtime overhead for Seatbelt, App Sandbox helper, and available container/VM options. Inspect installed runtimes first; install or configure a local option for a real smoke test where feasible.
+- [ ] Run negative controls with an intentionally permissive boundary to prove the tests detect access, then run each candidate on macOS 15 CI and current macOS.
+- [ ] If a macOS-native option fails, keep it rejected and continue with a container/VM prototype. Do not execute APK-aware code outside a boundary that passes the gates; this must not block API, knowledge, source, UI and fixture work.
+- [ ] Document only the measured boundary and its limits; keep analysis unavailable for any unproven worker path.
+- [ ] Commit a gate result and selected implementation (or a precise, evidence-backed platform limitation) before running analyzers on downloaded APKs.
 
 ### Task 4: Fast static extraction and evidence schema
 
