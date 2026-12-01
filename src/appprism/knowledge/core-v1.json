@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -241,6 +241,21 @@
       "fetched_at": "2026-12-01",
       "artifact_sha256": "0d685b1f05835064ef277373082cad05122b7329056004612c779e99a68c3516",
       "hash_subject": "analytics/src/main/java/com/segment/analytics/Analytics.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "appmetrica-android-source",
+      "publisher": "AppMetrica",
+      "url": "https://github.com/appmetrica/appmetrica-sdk-android/blob/c68d4e4c623b825b0c3f79412cb06da9d40d4f9/analytics/src/main/java/io/appmetrica/analytics/AppMetrica.java",
+      "upstream_revision": "c68d4e4c623b825b0c3f79412cb06da9d40d4f9; SDK source versionName 9.0.0",
+      "license_spdx": "MIT",
+      "license_url": "https://raw.githubusercontent.com/appmetrica/appmetrica-sdk-android/c68d4e4c623b825b0c3f79412cb06da9d40d4f9/LICENSE",
+      "covered_material": "public API signatures and method documentation",
+      "redistribution_decision": "attribution_required",
+      "attribution": "AppMetrica, appmetrica-sdk-android, commit c68d4e4c623b825b0c3f79412cb06da9d40d4f9, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "b52777c4510f3bf623755943127115179bed86fb8f4a12dbdb830be32d04436d",
+      "hash_subject": "analytics/src/main/java/io/appmetrica/analytics/AppMetrica.java",
       "hash_method": "SHA-256 of exact file bytes at pinned revision"
     },
     {
@@ -1278,6 +1293,209 @@
       ],
       "limitations": "A callsite does not prove permission was granted, registration succeeded, an update arrived, the request ran in the background, or a location was transmitted.",
       "android_api_min": 31
+    },
+    {
+      "id": "sdk.appmetrica.class_present",
+      "category_id": "analytics",
+      "data_categories": [],
+      "claim": "The AppMetrica AppMetrica class is present in the analyzed code.",
+      "match": {
+        "kind": "class_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica"
+      },
+      "evidence_tier": "E0",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API class from a pinned, MIT-licensed AppMetrica Android SDK source revision.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "Class presence does not prove the SDK is initialized, called, active, or transmitting data; the code may be unused or bundled transitively."
+    },
+    {
+      "id": "sdk.appmetrica.activate",
+      "category_id": "analytics",
+      "data_categories": [],
+      "claim": "Callsite references AppMetrica.activate(Context, AppMetricaConfig).",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#activate(android.content.Context,io.appmetrica.analytics.AppMetricaConfig)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents this signature as AppMetrica initialization.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A callsite does not prove the call ran successfully, what settings AppMetricaConfig contains, or that data was collected or transmitted."
+    },
+    {
+      "id": "sdk.appmetrica.report_event_string",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references AppMetrica.reportEvent(String, String), a public API documented for reporting an event and JSON-formatted value.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API signature and behavior documented in the pinned SDK source.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A callsite does not prove execution, event-name/value contents, SDK configuration, or successful transmission to a recipient."
+    },
+    {
+      "id": "sdk.appmetrica.report_event_map",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references AppMetrica.reportEvent(String, Map), a public API documented for reporting an event with attributes.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,java.util.Map)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API signature and supported attribute values documented in the pinned SDK source.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A callsite does not prove execution, map contents, SDK configuration, or successful transmission to a recipient."
+    },
+    {
+      "id": "sdk.appmetrica.send_events_buffer",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references AppMetrica.sendEventsBuffer(), which the pinned SDK source documents as initiating a flush of buffered events.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#sendEventsBuffer()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API explicitly documents forced sending of stored events from its buffer.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A callsite does not prove execution, buffer contents, network success, or which recipients received data."
+    },
+    {
+      "id": "sdk.appmetrica.set_location_tracking",
+      "category_id": "analytics",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references AppMetrica.setLocationTracking(boolean), a configuration API for including location in reports.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#setLocationTracking(boolean)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents the method as enabling or disabling location in reports.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "Without resolving the boolean argument, this does not establish that location tracking was enabled; a callsite does not prove location access, collection, or transmission."
+    },
+    {
+      "id": "sdk.appmetrica.set_location",
+      "category_id": "analytics",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references AppMetrica.setLocation(Location), which can configure a supplied location for reports.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#setLocation(android.location.Location)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents this method as setting a location value used instead of automatically collected location.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "The argument is nullable and may be null; a callsite does not reveal the value, prove collection, or establish that a report was transmitted."
+    },
+    {
+      "id": "sdk.appmetrica.set_adv_identifiers_tracking",
+      "category_id": "analytics",
+      "data_categories": [
+        "advertising_identifier"
+      ],
+      "claim": "Callsite references AppMetrica.setAdvIdentifiersTracking(boolean), a configuration API for including advertising identifiers in reports.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#setAdvIdentifiersTracking(boolean)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents the method as enabling or disabling advertising identifiers such as GAID and OAID in reports.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "Without resolving the boolean argument, this does not establish that advertising-identifier tracking was enabled; a callsite does not prove an identifier was available, collected, or transmitted."
+    },
+    {
+      "id": "sdk.appmetrica.set_data_sending_enabled",
+      "category_id": "analytics",
+      "data_categories": [],
+      "claim": "Callsite references AppMetrica.setDataSendingEnabled(boolean), a configuration API that controls SDK data sending.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#setDataSendingEnabled(boolean)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents the boolean parameter as enabling or disabling data sending.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "Without resolving the boolean argument, this does not establish whether sending is enabled; it does not identify data or prove any successful transmission."
+    },
+    {
+      "id": "sdk.appmetrica.set_user_profile_id",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references AppMetrica.setUserProfileID(String), which sets a custom user profile ID for the SDK.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#setUserProfileID(java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned public API documents the parameter as a custom user profile ID.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A custom profile ID is not necessarily a device identifier; a callsite does not reveal the value or prove the profile was transmitted."
+    },
+    {
+      "id": "sdk.appmetrica.report_user_profile",
+      "category_id": "analytics",
+      "data_categories": [
+        "app_events"
+      ],
+      "claim": "Callsite references AppMetrica.reportUserProfile(UserProfile), a public API for reporting a user profile.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "io.appmetrica.analytics.AppMetrica#reportUserProfile(io.appmetrica.analytics.profile.UserProfile)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned SDK API documents this method as sending information about a user profile.",
+      "source_ids": [
+        "appmetrica-android-source"
+      ],
+      "limitations": "A callsite does not reveal profile attributes, prove execution, identify the recipient traffic, or confirm successful transmission."
     }
   ]
 }
