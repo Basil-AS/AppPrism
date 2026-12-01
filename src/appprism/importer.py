@@ -45,10 +45,6 @@ def _validate_source(source: SourceRecord) -> None:
         or "?" in source.source
         or "#" in source.source
         or any(ord(char) < 32 or ord(char) == 127 for char in source.source)
-        or "://" in source.source
-        or "?" in source.source
-        or "#" in source.source
-        or any(ord(char) < 32 or ord(char) == 127 for char in source.source)
     ):
         raise ArtifactImportError("source label must contain 1 to 80 characters")
     if source.reference is not None and (
@@ -171,6 +167,7 @@ class Catalog:
             raise ArtifactImportError("catalog database must not be a symbolic link")
         initialize(self.database_path)
         self.database_path.chmod(0o600)
+        self._recover_unreferenced_blobs()
 
     @staticmethod
     def _secure_directory(path: Path) -> None:
@@ -180,6 +177,79 @@ class Catalog:
                 "private data directories must be real directories"
             )
         path.chmod(0o700)
+
+    @staticmethod
+    def _fsync_directory(path: Path) -> None:
+        descriptor = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+    def _recover_unreferenced_blobs(self) -> None:
+        """Sweep only while holding SQLite's write lock, shared with importers."""
+        with transaction(self.database_path) as connection:
+            rows = connection.execute(
+                "SELECT sha256, size, relative_path FROM blobs"
+            ).fetchall()
+            references = {row["sha256"]: row for row in rows}
+
+            for digest, row in references.items():
+                if not _DIGEST_RE.fullmatch(digest):
+                    raise ArtifactImportError("catalog contains an invalid blob digest")
+                expected_relative = PurePosixPath(
+                    "blobs", "sha256", digest[:2], digest
+                ).as_posix()
+                if row["relative_path"] != expected_relative:
+                    raise ArtifactImportError(
+                        "catalog blob path is not content-addressed"
+                    )
+                path = self._blob_path(digest)
+                if path.is_symlink() or not path.is_file():
+                    raise ArtifactImportError(
+                        "catalog references a missing or unsafe blob"
+                    )
+                metadata = path.lstat()
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or metadata.st_nlink != 1
+                    or metadata.st_size != row["size"]
+                ):
+                    raise ArtifactImportError(
+                        "catalog blob metadata does not match its file"
+                    )
+                path.chmod(0o600)
+
+            for shard in list(self.blob_root.iterdir()):
+                if shard.is_symlink() or not shard.is_dir():
+                    raise ArtifactImportError("blob shard must be a regular directory")
+                shard.chmod(0o700)
+                changed = False
+                for path in list(shard.iterdir()):
+                    if path.is_symlink():
+                        if path.name in references:
+                            raise ArtifactImportError(
+                                "catalog references a symbolic link instead of a blob"
+                            )
+                        path.unlink()
+                        changed = True
+                        continue
+                    if path.is_dir() or not path.is_file():
+                        raise ArtifactImportError(
+                            "blob shard contains an unsupported entry"
+                        )
+                    row = references.get(path.name)
+                    if row is None or shard.name != path.name[:2]:
+                        path.unlink()
+                        changed = True
+                        continue
+                    path.chmod(0o600)
+                if changed:
+                    self._fsync_directory(shard)
+                if not any(shard.iterdir()):
+                    shard.rmdir()
+            if any(self.blob_root.iterdir()):
+                self._fsync_directory(self.blob_root)
 
     def import_artifact(
         self, path: Path, source: SourceRecord | None = None
@@ -219,56 +289,58 @@ class Catalog:
 
             event_id = str(uuid4())
             imported_at = datetime.now(UTC).isoformat(timespec="microseconds")
-            installed: dict[str, str] = {}
-            for digest, (source_path, size) in staged.items():
-                relative_path = PurePosixPath(
-                    "blobs", "sha256", digest[:2], digest
-                ).as_posix()
-                target = self.data_dir.joinpath(*PurePosixPath(relative_path).parts)
-                self._secure_directory(target.parent)
-                if target.is_symlink():
-                    raise ArtifactImportError(
-                        "content-addressed blob path must not be a symbolic link"
-                    )
-                if target.exists():
-                    file_stat = target.lstat()
-                    if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink != 1:
-                        raise ArtifactImportError(
-                            "content-addressed blob must be a regular private file"
-                        )
-                    existing_digest, existing_size = _digest_file(target)
-                    if existing_digest == digest and existing_size == size:
-                        target.chmod(0o600)
-                        continue
-                os.replace(source_path, target)
-                target.chmod(0o600)
-                installed[digest] = relative_path
-
+            sync_directories: set[Path] = set()
             try:
                 with transaction(self.database_path) as connection:
                     for digest, (_, size) in staged.items():
-                        relative_path = installed.get(
-                            digest,
-                            PurePosixPath(
-                                "blobs", "sha256", digest[:2], digest
-                            ).as_posix(),
-                        )
-                        connection.execute(
-                            "INSERT OR IGNORE INTO blobs(sha256, size, relative_path) VALUES (?, ?, ?)",
-                            (digest, size, relative_path),
-                        )
+                        relative_path = PurePosixPath(
+                            "blobs", "sha256", digest[:2], digest
+                        ).as_posix()
                         row = connection.execute(
                             "SELECT size, relative_path FROM blobs WHERE sha256 = ?",
                             (digest,),
                         ).fetchone()
-                        if (
-                            row is None
-                            or row["size"] != size
-                            or row["relative_path"] != relative_path
+                        if row is not None and (
+                            row["size"] != size or row["relative_path"] != relative_path
                         ):
                             raise ArtifactImportError(
                                 "catalog blob metadata conflicts with imported bytes"
                             )
+
+                        target = self._blob_path(digest)
+                        shard_existed = target.parent.exists()
+                        self._secure_directory(target.parent)
+                        if target.is_symlink():
+                            raise ArtifactImportError(
+                                "content-addressed blob path must not be a symbolic link"
+                            )
+                        if target.exists():
+                            file_stat = target.lstat()
+                            if (
+                                not stat.S_ISREG(file_stat.st_mode)
+                                or file_stat.st_nlink != 1
+                            ):
+                                raise ArtifactImportError(
+                                    "content-addressed blob must be a regular private file"
+                                )
+                            existing_digest, existing_size = _digest_file(target)
+                            if existing_digest == digest and existing_size == size:
+                                target.chmod(0o600)
+                            else:
+                                os.replace(staged[digest][0], target)
+                                target.chmod(0o600)
+                                sync_directories.add(target.parent)
+                        else:
+                            os.replace(staged[digest][0], target)
+                            target.chmod(0o600)
+                            sync_directories.add(target.parent)
+                        if not shard_existed:
+                            sync_directories.add(self.blob_root)
+
+                        connection.execute(
+                            "INSERT OR IGNORE INTO blobs(sha256, size, relative_path) VALUES (?, ?, ?)",
+                            (digest, size, relative_path),
+                        )
                     connection.execute(
                         "INSERT INTO provenance_events(id, blob_sha256, source, reference, container_kind, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
                         (
@@ -304,6 +376,8 @@ class Catalog:
                             raise ArtifactImportError(
                                 "catalog member metadata conflicts with imported bytes"
                             )
+                    for directory in sync_directories:
+                        self._fsync_directory(directory)
             except (sqlite3.Error, OSError) as exc:
                 raise ArtifactImportError(
                     f"could not commit import metadata: {exc}"

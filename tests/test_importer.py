@@ -1,10 +1,15 @@
 import hashlib
+import sqlite3
 import stat
+import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
+import appprism.importer as importer_module
 from appprism.importer import Catalog, SourceRecord
 
 
@@ -94,6 +99,127 @@ def test_source_label_cannot_store_a_url_or_control_characters(tmp_path):
         catalog.import_artifact(source_path, SourceRecord(source="https://source.test"))
 
     assert catalog.blob_count() == 0
+
+
+def test_rollback_after_blob_install_leaves_only_recoverable_orphans(
+    tmp_path, monkeypatch
+):
+    source_path = tmp_path / "sample.apk"
+    write_zip(
+        source_path,
+        {"AndroidManifest.xml": b"synthetic", "META-INF/sample": b"owned"},
+    )
+    data_dir = tmp_path / "data"
+    catalog = Catalog(data_dir)
+    actual_transaction = importer_module.transaction
+
+    @contextmanager
+    def fail_before_commit(path):
+        with actual_transaction(path) as connection:
+            yield connection
+            raise sqlite3.OperationalError("injected transaction failure")
+
+    monkeypatch.setattr(importer_module, "transaction", fail_before_commit)
+    with pytest.raises(ValueError, match="commit import metadata"):
+        catalog.import_artifact(source_path)
+    assert catalog.blob_count() == 0
+    assert list((data_dir / "blobs" / "sha256").glob("*/*"))
+
+    monkeypatch.setattr(importer_module, "transaction", actual_transaction)
+    reopened = Catalog(data_dir)
+    assert reopened.blob_count() == 0
+    assert list((data_dir / "blobs" / "sha256").glob("*/*")) == []
+
+
+def test_recovery_keeps_committed_blobs_and_removes_unreferenced_blobs(tmp_path):
+    source_path = tmp_path / "sample.apk"
+    original = write_zip(
+        source_path,
+        {"AndroidManifest.xml": b"synthetic", "META-INF/sample": b"owned"},
+    )
+    data_dir = tmp_path / "data"
+    catalog = Catalog(data_dir)
+    result = catalog.import_artifact(source_path)
+    orphan = b"orphan from interrupted import"
+    orphan_digest = hashlib.sha256(orphan).hexdigest()
+    orphan_path = data_dir / "blobs" / "sha256" / orphan_digest[:2] / orphan_digest
+    orphan_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    orphan_path.write_bytes(orphan)
+
+    reopened = Catalog(data_dir)
+
+    assert reopened.get_artifact(result.sha256) is not None
+    assert reopened.blob_path(result.sha256).read_bytes() == original
+    assert not orphan_path.exists()
+
+
+def test_concurrent_imports_and_recovery_share_write_lock(tmp_path, monkeypatch):
+    source_path = tmp_path / "sample.apk"
+    write_zip(
+        source_path,
+        {"AndroidManifest.xml": b"synthetic", "META-INF/sample": b"owned"},
+    )
+    data_dir = tmp_path / "data"
+    catalogs = [Catalog(data_dir), Catalog(data_dir)]
+    observer = Catalog(data_dir)
+    actual_transaction = importer_module.transaction
+    first_holds_lock = threading.Event()
+    release_first = threading.Event()
+    second_attempting_lock = threading.Event()
+    sweeper_attempting_lock = threading.Event()
+
+    @contextmanager
+    def observed_transaction(path):
+        thread_name = threading.current_thread().name
+        if thread_name == "first-import":
+            with actual_transaction(path) as connection:
+                first_holds_lock.set()
+                assert release_first.wait(timeout=5)
+                yield connection
+            return
+        if thread_name == "second-import":
+            second_attempting_lock.set()
+        elif thread_name == "sweeper":
+            sweeper_attempting_lock.set()
+        with actual_transaction(path) as connection:
+            yield connection
+
+    monkeypatch.setattr(importer_module, "transaction", observed_transaction)
+
+    def import_once(index: int):
+        threading.current_thread().name = (
+            "first-import" if index == 0 else "second-import"
+        )
+        return catalogs[index].import_artifact(
+            source_path,
+            SourceRecord(source="manual", reference=f"concurrent-{index}"),
+        )
+
+    def recover():
+        threading.current_thread().name = "sweeper"
+        observer._recover_unreferenced_blobs()
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        first = pool.submit(import_once, 0)
+        assert first_holds_lock.wait(timeout=5)
+        assert list((data_dir / "blobs" / "sha256").glob("*/*")) == []
+        second = pool.submit(import_once, 1)
+        sweep = pool.submit(recover)
+        assert second_attempting_lock.wait(timeout=5)
+        assert sweeper_attempting_lock.wait(timeout=5)
+        assert not second.done()
+        assert not sweep.done()
+        release_first.set()
+        results = [first.result(timeout=5), second.result(timeout=5)]
+        sweep.result(timeout=5)
+
+    catalog = Catalog(data_dir)
+    assert results[0].sha256 == results[1].sha256
+    assert catalog.blob_count() == 1
+    assert {event.reference for event in catalog.provenance_for(results[0].sha256)} == {
+        "concurrent-0",
+        "concurrent-1",
+    }
 
 
 def test_apks_import_preserves_outer_and_candidate_member_bytes(tmp_path):
