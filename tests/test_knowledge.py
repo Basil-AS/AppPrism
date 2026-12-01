@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.4"
+    assert pack.version == "1.0.5"
     assert {
         "ads",
         "trackers",
@@ -61,7 +61,7 @@ def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
 
     changed = pack.raw
-    changed["version"] = "1.0.5"
+    changed["version"] = "1.0.6"
     assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
 
 
@@ -195,6 +195,107 @@ def test_privacy_api_rules_reject_similar_overloads_and_preserve_limits():
                 "android.location.LocationManager#requestLocationUpdates(java.lang.String,int)",
                 "E1",
             ),
+        ],
+    )
+
+    assert findings == ()
+
+
+def test_appmetrica_rules_distinguish_sdk_presence_from_exact_api_calls():
+    observations = [
+        Observation("class", "io.appmetrica.analytics.AppMetrica", "E0"),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#activate(android.content.Context,io.appmetrica.analytics.AppMetricaConfig)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,java.util.Map)",
+            "E1",
+        ),
+        Observation(
+            "method", "io.appmetrica.analytics.AppMetrica#sendEventsBuffer()", "E1"
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#setLocationTracking(boolean)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#setLocation(android.location.Location)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#setAdvIdentifiersTracking(boolean)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#setDataSendingEnabled(boolean)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#setUserProfileID(java.lang.String)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "io.appmetrica.analytics.AppMetrica#reportUserProfile(io.appmetrica.analytics.profile.UserProfile)",
+            "E1",
+        ),
+    ]
+
+    findings = evaluate(load_core_pack(), observations)
+
+    assert [finding.rule_id for finding in findings] == [
+        "sdk.appmetrica.class_present",
+        "sdk.appmetrica.activate",
+        "sdk.appmetrica.report_event_string",
+        "sdk.appmetrica.report_event_map",
+        "sdk.appmetrica.send_events_buffer",
+        "sdk.appmetrica.set_location_tracking",
+        "sdk.appmetrica.set_location",
+        "sdk.appmetrica.set_adv_identifiers_tracking",
+        "sdk.appmetrica.set_data_sending_enabled",
+        "sdk.appmetrica.set_user_profile_id",
+        "sdk.appmetrica.report_user_profile",
+    ]
+    assert [finding.evidence_tier for finding in findings] == ["E0"] + ["E1"] * 10
+    assert findings[2].data_categories == ("app_events",)
+    assert findings[5].data_categories == ("location",)
+    assert findings[7].data_categories == ("advertising_identifier",)
+    assert findings[9].data_categories == ("app_events",)
+    assert all(finding.status == "candidate" for finding in findings)
+    assert all(finding.evidence_tier != "E3" for finding in findings)
+    assert "boolean argument" in findings[5].limitations
+    assert "custom profile ID" in findings[9].limitations
+
+
+def test_appmetrica_rules_reject_similar_classes_and_unrelated_overloads():
+    findings = evaluate(
+        load_core_pack(),
+        [
+            Observation("class", "com.example.AppMetrica", "E0"),
+            Observation(
+                "method",
+                "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,int)",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "io.appmetrica.analytics.AppMetrica#setLocationTracking()",
+                "E1",
+            ),
+            Observation("string", "AppMetrica#sendEventsBuffer()", "E0"),
         ],
     )
 
