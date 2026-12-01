@@ -20,14 +20,18 @@ appprism = "appprism.cli:main"
 
 [dependency-groups]
 dev = [
+    "hatchling==1.33.0",
     "pytest>=9,<10",
     "ruff>=0.14,<1",
 ]
 
 [tool.hatch.build.targets.wheel]
+dev-mode-dirs = ["src"]
 only-include = ["src/appprism", "web/dist"]
 artifacts = ["/web/dist/**"]
 sources = { "src" = "", "web/dist" = "appprism/web" }
+
+[tool.hatch.build.targets.wheel.hooks.custom]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
