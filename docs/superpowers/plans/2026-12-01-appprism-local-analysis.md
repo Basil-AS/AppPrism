@@ -118,6 +118,7 @@ This task has two independently testable deliverables. Browser/API security does
 **Files:**
 - Create: `src/appprism/analyzers/base.py`, `src/appprism/analyzers/apksleuth.py`, `src/appprism/analyzers/androguard.py`, `src/appprism/evidence.py`, `src/appprism/normalization.py`, `tests/test_apksleuth_adapter.py`, `tests/test_androguard_adapter.py`, `tests/test_evidence.py`
 - Create: `knowledge/schema.json`, `knowledge/packs/rks-method-v1.yaml`, `knowledge/packs/android-api-v1.yaml`, `tests/fixtures/analysis/README.md`
+- Create: `scripts/benchmark_analyzers.py`, `benchmarks/README.md`
 - Modify: `pyproject.toml`, `docs/architecture/evidence-and-knowledge-base.md`
 
 **Interfaces:**
@@ -125,11 +126,15 @@ This task has two independently testable deliverables. Browser/API security does
 - `Evidence` includes stable finding ID, E0/E1/E2 tier, source/tool/config/KB/artifact hashes, location, confidence rationale, and `limitations`.
 - `KnowledgePack.compile(revision) -> KnowledgeSnapshot` is deterministic and license-gated.
 
-- [ ] Write tests for ApkSleuth output from an owned synthetic APK, Androguard class/string extraction with absent/partial DEX fields, missing libmagic, JSON corruption and no implicit E2 promotion; write positive/negative rules for API presence vs callsite and unused permission.
+- [ ] Write tests for ApkSleuth output from an owned synthetic APK, Androguard class/string extraction with absent/partial DEX fields, missing libmagic, JSON corruption and no implicit E2 promotion; write positive/negative rules for API presence vs callsite, unused permission, tracker SDK markers, VPN/proxy detection, telemetry fields, and source-to-network-sink links.
 - [ ] Run `uv run pytest tests/test_apksleuth_adapter.py tests/test_androguard_adapter.py tests/test_evidence.py -q` and observe failure.
 - [ ] Implement adapters and normalize upstream findings without copying upstream risk score into AppPrism severity. Perform APK manifest, signer and split identity parsing only after Task 3 containment passes. Bundle the tested libmagic runtime for macOS arm64; if unavailable, mark the DEX inventory stage unavailable.
 - [ ] Add 12 stable RKS category IDs with source/version and the published check counts (sum 68). Map an individual check only where its definition is directly accessible, cited, license-reviewed and paired with a test fixture; mark the remaining checks `unmapped`, never claim 68 checks covered from category totals. Do not copy private per-app findings or unlicensed text/data.
 - [ ] Add Android API taxonomy for identifiers, location, contacts/files/media, sensors, install inventory, network/VPN/proxy, background, anti-analysis and integrity; unknown intent stays unknown.
+- [ ] Extend the existing one-APK tool spike to a reproducible corpus of at least 20 real open-source APKs including at least 6 large packages (>50 MiB), with each candidate drawn from a signature-verified repository index and hash-pinned. Keep APK binaries and per-app private evidence outside Git/CI. Include owned synthetic positive and negative APKs with exact expected outcomes.
+- [ ] Compare ApkSleuth, Androguard, ApkHound, MobSF, JADX and Quark on the same permitted corpus: wall time, CPU time, peak RSS, cold setup, DEX/class/callsite/string coverage, tool errors and decompilation failures. Repeat runs and record versions, config, VM/container limits, artifact hash and availability/limitations; do not compare incomparable outputs as a single accuracy score.
+- [ ] Measure precision/recall only on individually source-reviewed ground truth and owned fixtures. For real apps, label the claim scope and evidence tier; unknown/dead code and missing native coverage remain `unknown`, not false negatives. Include false-positive controls for benign VPN APIs, generic analytics, permission-only presence, unused code, ordinary loopback, and shared domains.
+- [ ] Record benchmark methodology and compact aggregate results only. Never commit downloaded APKs, credentials, or per-app private analysis reports.
 - [ ] Run targeted and full tests plus deterministic snapshot comparison.
 - [ ] Commit `feat: add normalized evidence and curated knowledge packs`.
 
