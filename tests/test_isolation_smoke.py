@@ -5,7 +5,12 @@ import pytest
 
 from scripts.isolation_smoke import (
     IMAGE,
+    NETWORK_CLIENT_SCRIPT,
+    NETWORK_SERVER_SCRIPT,
+    PROBE_SCRIPT,
+    _validate_private_container_ip,
     build_container_command,
+    build_network_create_command,
     cleanup_profile,
     run_named_container,
 )
@@ -25,7 +30,7 @@ def test_runtime_version_drift_fails_closed(monkeypatch):
     expected = {
         "colima": "colima version 0.10.3",
         "lima": "limactl version 2.3.0",
-        "docker": "Docker version 29.10.1, build fixture",
+        "docker": "Docker version 29.10.0, build fixture",
     }
     monkeypatch.setattr(
         isolation_smoke,
@@ -66,6 +71,72 @@ def test_container_command_has_least_privilege_mounts_and_limits(tmp_path: Path)
     ]
     assert f"type=bind,src={tmp_path / 'input'},dst=/input,readonly" in mounts
     assert f"type=bind,src={tmp_path / 'output'},dst=/job" in mounts
+
+
+def test_network_controls_use_internal_network_then_network_none(tmp_path: Path):
+    network_name = "apprism-owned-network"
+    create = build_network_create_command(
+        name=network_name, docker_context="colima-apprism"
+    )
+    positive = build_container_command(
+        name="apprism-network-positive",
+        image=IMAGE,
+        input_dir=tmp_path / "input",
+        output_dir=tmp_path / "output",
+        script="/input/network_probe.py",
+        docker_context="colima-apprism",
+        network_mode=network_name,
+    )
+    negative = build_container_command(
+        name="apprism-network-negative",
+        image=IMAGE,
+        input_dir=tmp_path / "input",
+        output_dir=tmp_path / "output",
+        script="/input/network_probe.py",
+        docker_context="colima-apprism",
+    )
+
+    assert create == [
+        "docker",
+        "--context",
+        "colima-apprism",
+        "network",
+        "create",
+        "--internal",
+        "--driver",
+        "bridge",
+        network_name,
+    ]
+    assert positive[positive.index("--network") + 1] == network_name
+    assert negative[negative.index("--network") + 1] == "none"
+    assert positive[-2:] == negative[-2:] == ["python", "/input/network_probe.py"]
+    assert "-p" not in positive and "--publish" not in positive
+    assert "-p" not in negative and "--publish" not in negative
+
+
+def test_network_control_fixtures_are_owned_and_only_use_private_addresses():
+    compile(PROBE_SCRIPT, "isolation_probe.py", "exec")
+    compile(NETWORK_CLIENT_SCRIPT, "network_probe.py", "exec")
+    compile(NETWORK_SERVER_SCRIPT, "network_server.py", "exec")
+
+    assert "host = config['host']" in NETWORK_CLIENT_SCRIPT
+    assert "server_ip = config['server_ip']" in NETWORK_CLIENT_SCRIPT
+    assert "AppPrism owned network fixture" in NETWORK_SERVER_SCRIPT
+    assert "example.com" not in PROBE_SCRIPT
+    assert "1.1.1.1" not in PROBE_SCRIPT
+    assert "example.com" not in NETWORK_CLIENT_SCRIPT
+    assert "1.1.1.1" not in NETWORK_CLIENT_SCRIPT
+
+
+@pytest.mark.parametrize("address", ["10.2.3.4", "172.30.0.2", "192.168.10.8"])
+def test_internal_server_ip_must_be_rfc1918(address):
+    _validate_private_container_ip(address)
+
+
+@pytest.mark.parametrize("address", ["1.1.1.1", "127.0.0.1", "2001:db8::1", "bad-ip"])
+def test_network_control_rejects_non_private_server_ip(address):
+    with pytest.raises(RuntimeError, match="IP"):
+        _validate_private_container_ip(address)
 
 
 def test_timeout_force_removes_named_container_and_checks_postcondition(monkeypatch):

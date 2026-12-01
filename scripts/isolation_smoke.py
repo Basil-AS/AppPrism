@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import platform
@@ -20,10 +21,14 @@ IMAGE = (
 PINNED_RUNTIME_VERSIONS = {
     "colima": "0.10.3",
     "lima": "2.3.0",
-    "docker": "29.10.1",
+    "docker": "29.10.0",
 }
+_DOCKER_PRIVATE_NETWORKS = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 PROBE_SCRIPT = """\
-import json, os, resource, socket
+import json, os, resource
 from pathlib import Path
 
 config = json.loads(Path('/input/config.json').read_text())
@@ -61,19 +66,6 @@ for path in config['host_sentinels']:
     else:
         raise AssertionError(f'host sentinel is visible: {path}')
 
-try:
-    socket.getaddrinfo('example.com', 443)
-except OSError:
-    pass
-else:
-    raise AssertionError('DNS unexpectedly succeeded')
-try:
-    socket.create_connection(('1.1.1.1', 443), timeout=1)
-except OSError:
-    pass
-else:
-    raise AssertionError('direct TCP unexpectedly succeeded')
-
 assert Path('/sys/fs/cgroup/memory.max').read_text().strip() == '536870912'
 quota, period = map(int, Path('/sys/fs/cgroup/cpu.max').read_text().split())
 assert 0 < quota <= period, f'CPU limit is not at most one CPU: {quota}/{period}'
@@ -91,6 +83,69 @@ else:
     open('/job/parent-started', 'w').close()
     time.sleep(60)
 """
+NETWORK_SERVER_SCRIPT = """\
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+MARKER = b'AppPrism owned network fixture\\n'
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(MARKER)))
+        self.end_headers()
+        self.wfile.write(MARKER)
+
+    def log_message(self, format, *args):
+        pass
+
+HTTPServer(('0.0.0.0', 8765), Handler).serve_forever()
+"""
+NETWORK_CLIENT_SCRIPT = """\
+import json, socket, time
+from pathlib import Path
+
+config = json.loads(Path('/input/config.json').read_text())
+host = config['host']
+port = config['port']
+server_ip = config['server_ip']
+try:
+    socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+except OSError as dns_error:
+    try:
+        socket.create_connection((server_ip, port), timeout=1)
+    except OSError as tcp_error:
+        raise AssertionError(
+            f'owned server unavailable: DNS and direct TCP blocked: {dns_error}; {tcp_error}'
+        )
+    raise AssertionError('owned DNS failed but direct TCP still worked')
+
+last_error = None
+for _ in range(50):
+    try:
+        with socket.create_connection((host, port), timeout=1) as connection:
+            connection.sendall(b'GET / HTTP/1.0\\r\\nHost: fixture\\r\\n\\r\\n')
+            response = bytearray()
+            while True:
+                chunk = connection.recv(4096)
+                if not chunk:
+                    break
+                response.extend(chunk)
+        if b'AppPrism owned network fixture\\n' not in response:
+            raise AssertionError('owned server returned an unexpected response')
+        print('owned internal DNS/TCP control: PASS')
+        break
+    except OSError as exc:
+        last_error = exc
+        time.sleep(0.1)
+else:
+    try:
+        with socket.create_connection((server_ip, port), timeout=1):
+            raise AssertionError('owned DNS worked but direct TCP control was unexpected')
+    except OSError as tcp_error:
+        raise AssertionError(
+            f'owned server unavailable: DNS and direct TCP blocked: {last_error}; {tcp_error}'
+        )
+"""
 
 
 def build_container_command(
@@ -103,6 +158,8 @@ def build_container_command(
     docker_context: str | None = None,
     extra_env: dict[str, str] | None = None,
     additional_mounts: Sequence[str] = (),
+    network_mode: str = "none",
+    detached: bool = False,
 ) -> list[str]:
     command = ["docker"]
     if docker_context:
@@ -113,7 +170,7 @@ def build_container_command(
             "--name",
             name,
             "--network",
-            "none",
+            network_mode,
             "--read-only",
             "--memory=512m",
             "--cpus=1",
@@ -131,12 +188,39 @@ def build_container_command(
             f"type=bind,src={output_dir},dst=/job",
         ]
     )
+    if detached:
+        command.insert(command.index("run") + 1, "--detach")
     for mount in additional_mounts:
         command.extend(["--mount", mount])
     for key, value in (extra_env or {}).items():
         command.extend(["--env", f"{key}={value}"])
     command.extend(["--workdir", "/job", image, "python", script])
     return command
+
+
+def build_network_create_command(*, name: str, docker_context: str) -> list[str]:
+    return [
+        "docker",
+        "--context",
+        docker_context,
+        "network",
+        "create",
+        "--internal",
+        "--driver",
+        "bridge",
+        name,
+    ]
+
+
+def _validate_private_container_ip(value: str) -> None:
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError as exc:
+        raise RuntimeError(f"invalid internal server IP: {value}") from exc
+    if address.version != 4 or not any(
+        address in network for network in _DOCKER_PRIVATE_NETWORKS
+    ):
+        raise RuntimeError(f"server IP is not an RFC1918 address: {value}")
 
 
 def run_named_container(
@@ -414,6 +498,168 @@ def _verify_timeout_tree(
         raise RuntimeError(f"timeout guest remains after cleanup: {name}")
 
 
+def _verify_network_controls(*, context: str, image: str, shared_root: Path) -> None:
+    network_name = f"appprism-internal-{uuid.uuid4().hex[:12]}"
+    server_name = "apprism-network-server"
+    server_input = shared_root / "network-server-input"
+    server_output = shared_root / "network-server-output"
+    client_input = shared_root / "network-client-input"
+    client_output = shared_root / "network-client-output"
+    for path in (server_input, client_input, server_output, client_output):
+        path.mkdir()
+    server_output.chmod(0o777)
+    client_output.chmod(0o777)
+    (server_input / "server.py").write_text(NETWORK_SERVER_SCRIPT)
+    (client_input / "network_probe.py").write_text(NETWORK_CLIENT_SCRIPT)
+    network_attempted = False
+    server_attempted = False
+    try:
+        network_attempted = True
+        _run(build_network_create_command(name=network_name, docker_context=context))
+
+        server = build_container_command(
+            name=server_name,
+            image=image,
+            input_dir=server_input,
+            output_dir=server_output,
+            script="/input/server.py",
+            docker_context=context,
+            network_mode=network_name,
+            detached=True,
+        )
+        server_attempted = True
+        result = subprocess.run(
+            server, check=True, capture_output=True, text=True, timeout=30
+        )
+        if not result.stdout.strip():
+            raise RuntimeError("network control server did not start")
+        server_ip = _run(
+            [
+                *_docker_prefix(context),
+                "inspect",
+                "--format",
+                "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                server_name,
+            ],
+            timeout=10,
+        ).strip()
+        if not server_ip:
+            raise RuntimeError("internal network server has no assigned IP")
+        _validate_private_container_ip(server_ip)
+        (client_input / "config.json").write_text(
+            json.dumps({"host": server_name, "port": 8765, "server_ip": server_ip})
+        )
+
+        positive = build_container_command(
+            name=f"appprism-net-positive-{uuid.uuid4().hex[:8]}",
+            image=image,
+            input_dir=client_input,
+            output_dir=client_output,
+            script="/input/network_probe.py",
+            docker_context=context,
+            network_mode=network_name,
+        )
+        if run_named_container(
+            positive,
+            name=positive[positive.index("--name") + 1],
+            timeout_seconds=30,
+            docker_context=context,
+        ):
+            raise RuntimeError("internal network positive control timed out")
+
+        negative = build_container_command(
+            name=f"appprism-net-none-{uuid.uuid4().hex[:8]}",
+            image=image,
+            input_dir=client_input,
+            output_dir=client_output,
+            script="/input/network_probe.py",
+            docker_context=context,
+        )
+        if run_named_container(
+            negative,
+            name=negative[negative.index("--name") + 1],
+            timeout_seconds=10,
+            docker_context=context,
+            expected_failure_contains="owned server unavailable",
+        ):
+            raise RuntimeError("network-none negative control timed out")
+    finally:
+        errors: list[str] = []
+        docker = _docker_prefix(context)
+        if server_attempted:
+            try:
+                removed = subprocess.run(
+                    [*docker, "rm", "-f", server_name],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if removed.returncode:
+                    errors.append(
+                        f"could not remove network server: {removed.stderr[-1000:]}"
+                    )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                errors.append(f"could not remove network server: {exc}")
+        if network_attempted:
+            try:
+                removed = subprocess.run(
+                    [*docker, "network", "rm", network_name],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if removed.returncode:
+                    errors.append(
+                        f"could not remove internal network: {removed.stderr[-1000:]}"
+                    )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                errors.append(f"could not remove internal network: {exc}")
+        for command, label in (
+            (
+                [
+                    *docker,
+                    "ps",
+                    "-a",
+                    "--filter",
+                    f"name=^{server_name}$",
+                    "--format",
+                    "{{.Names}}",
+                ],
+                "network server container remains",
+            ),
+            (
+                [
+                    *docker,
+                    "network",
+                    "ls",
+                    "--filter",
+                    f"name=^{network_name}$",
+                    "--format",
+                    "{{.Name}}",
+                ],
+                "internal network remains",
+            ),
+        ):
+            try:
+                remaining = subprocess.run(
+                    command,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+                if remaining.returncode or remaining.stdout.strip():
+                    errors.append(
+                        f"{label}: {remaining.stdout[-1000:]} {remaining.stderr[-1000:]}"
+                    )
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                errors.append(f"could not verify cleanup ({label}): {exc}")
+        if errors:
+            raise RuntimeError("network-control cleanup failed: " + "; ".join(errors))
+
+
 def main() -> int:
     _verify_host()
     _verify_runtime_versions()
@@ -537,6 +783,8 @@ def main() -> int:
             expected_failure_contains="host sentinel is visible: /probe-home/home-secret",
         ):
             raise RuntimeError("permissive sentinel control exceeded its time limit")
+
+        _verify_network_controls(context=context, image=IMAGE, shared_root=shared_root)
 
         _verify_timeout_tree(
             context=context,
