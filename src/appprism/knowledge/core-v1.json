@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -107,6 +107,20 @@
       "id": "aosp-package-manager",
       "publisher": "Android Developers",
       "url": "https://developer.android.com/reference/android/content/pm/PackageManager",
+      "upstream_revision": "live publisher API reference page; checked 2026-12-01",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "covered_material": "API reference facts",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Android Developers documentation, Apache License 2.0; see the linked API reference.",
+      "fetched_at": "2026-12-01",
+      "page_hash_status": "not_hashed: live documentation page is cited by URL and check date; no archived page bytes are claimed",
+      "license_basis_url": "https://developer.android.com/legal"
+    },
+    {
+      "id": "aosp-network-interface",
+      "publisher": "Android Developers",
+      "url": "https://developer.android.com/reference/java/net/NetworkInterface",
       "upstream_revision": "live publisher API reference page; checked 2026-12-01",
       "license_spdx": "Apache-2.0",
       "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -1104,6 +1118,166 @@
       ],
       "limitations": "A static callsite does not prove access or retrieval. Access is restricted by Android role, carrier, device-owner and privileged-permission conditions, including additional restrictions from API 29; no identifier value or transmission is observed.",
       "android_api_min": 1
+    },
+    {
+      "id": "api.packages.query_intent_services",
+      "category_id": "system_api",
+      "data_categories": [
+        "package_inventory"
+      ],
+      "claim": "Callsite references PackageManager.queryIntentServices(Intent, int), which returns services matching the supplied intent.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.content.pm.PackageManager#queryIntentServices(android.content.Intent,int)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The exact Android API returns matching ResolveInfo services; package-visibility rules may restrict results.",
+      "source_ids": [
+        "aosp-package-manager"
+      ],
+      "limitations": "No VPN-specific claim without a matching android.net.VpnService intent action. A callsite does not prove any service was returned or its package identity was used or transmitted.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.packages.query_intent_services_flags",
+      "category_id": "system_api",
+      "data_categories": [
+        "package_inventory"
+      ],
+      "claim": "Callsite references PackageManager.queryIntentServices(Intent, ResolveInfoFlags), which returns services matching the supplied intent.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.content.pm.PackageManager#queryIntentServices(android.content.Intent,android.content.pm.PackageManager.ResolveInfoFlags)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The API 33 overload returns matching ResolveInfo services; package-visibility rules may restrict results.",
+      "source_ids": [
+        "aosp-package-manager"
+      ],
+      "limitations": "No VPN-specific claim without a matching android.net.VpnService intent action. A callsite does not prove any service was returned or its package identity was used or transmitted.",
+      "android_api_min": 33
+    },
+    {
+      "id": "api.network_interface.enumerate",
+      "category_id": "system_api",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Callsite references NetworkInterface.getNetworkInterfaces(), which enumerates interfaces accessible to the application.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "java.net.NetworkInterface#getNetworkInterfaces()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API reference documents enumeration of accessible network interfaces and notes an Android 12 behavior change.",
+      "source_ids": [
+        "aosp-network-interface"
+      ],
+      "limitations": "Interface enumeration also supports ordinary network diagnostics. It does not by itself identify a VPN, prove which interfaces were returned, or show use or transmission of the result. Before API 31, Android documents a possible NullPointerException for some virtual-interface configurations.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.network_interface.get_name",
+      "category_id": "system_api",
+      "data_categories": [
+        "network_configuration"
+      ],
+      "claim": "Callsite references NetworkInterface.getName(), which returns an interface name.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "java.net.NetworkInterface#getName()"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API reference documents this exact accessor for a network interface name.",
+      "source_ids": [
+        "aosp-network-interface"
+      ],
+      "limitations": "A callsite does not prove a VPN-related name was returned, inspected, or transmitted; interface names can support ordinary networking diagnostics.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.location.request_updates_listener",
+      "category_id": "system_api",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references LocationManager.requestLocationUpdates(String, long, float, LocationListener).",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.location.LocationListener)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API documents this method as registering a listener for location updates and requiring location permission.",
+      "source_ids": [
+        "aosp-location"
+      ],
+      "limitations": "A callsite does not prove permission was granted, registration succeeded, an update arrived, the request ran in the background, or a location was transmitted.",
+      "android_api_min": 1
+    },
+    {
+      "id": "api.location.request_updates_pending_intent",
+      "category_id": "system_api",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references LocationManager.requestLocationUpdates(String, long, float, PendingIntent).",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.app.PendingIntent)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API documents registration of location updates delivered through a PendingIntent and requires location permission.",
+      "source_ids": [
+        "aosp-location"
+      ],
+      "limitations": "A callsite does not prove permission was granted, registration succeeded, an update arrived, background delivery occurred, or a location was transmitted.",
+      "android_api_min": 3
+    },
+    {
+      "id": "api.location.request_updates_location_request_pending_intent",
+      "category_id": "system_api",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references the API 31 LocationRequest overload of LocationManager.requestLocationUpdates with a PendingIntent.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,android.location.LocationRequest,android.app.PendingIntent)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API 31 reference documents registration of location updates delivered through a PendingIntent and requires location permission.",
+      "source_ids": [
+        "aosp-location"
+      ],
+      "limitations": "A callsite does not prove permission was granted, registration succeeded, an update arrived, background delivery occurred, or a location was transmitted.",
+      "android_api_min": 31
+    },
+    {
+      "id": "api.location.request_updates_location_request_listener",
+      "category_id": "system_api",
+      "data_categories": [
+        "location"
+      ],
+      "claim": "Callsite references the API 31 LocationRequest overload of LocationManager.requestLocationUpdates with an Executor and LocationListener.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,android.location.LocationRequest,java.util.concurrent.Executor,android.location.LocationListener)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The Android API 31 reference documents listener-based location-update registration and requires location permission.",
+      "source_ids": [
+        "aosp-location"
+      ],
+      "limitations": "A callsite does not prove permission was granted, registration succeeded, an update arrived, the request ran in the background, or a location was transmitted.",
+      "android_api_min": 31
     }
   ]
 }

@@ -14,7 +14,7 @@ from appprism.knowledge import (
 def test_core_pack_has_stable_coverage_families_and_unmapped_rks_checks():
     pack = load_core_pack()
 
-    assert pack.version == "1.0.3"
+    assert pack.version == "1.0.4"
     assert {
         "ads",
         "trackers",
@@ -61,7 +61,7 @@ def test_core_pack_hash_is_canonical_stable_and_changes_with_the_snapshot():
     assert validate_pack(reordered).canonical_sha256 == pack.canonical_sha256
 
     changed = pack.raw
-    changed["version"] = "1.0.4"
+    changed["version"] = "1.0.5"
     assert validate_pack(changed).canonical_sha256 != pack.canonical_sha256
 
 
@@ -109,6 +109,96 @@ def test_new_sdk_and_system_api_rules_match_only_exact_positive_signatures():
     assert findings[1].category_id == "telemetry"
     assert findings[1].data_categories == ("diagnostic_events",)
     assert findings[5].data_categories == ("device_identifier",)
+
+
+def test_privacy_api_rules_cover_vpn_service_queries_interfaces_and_location_updates():
+    observations = [
+        Observation(
+            "method",
+            "android.content.pm.PackageManager#queryIntentServices(android.content.Intent,int)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.content.pm.PackageManager#queryIntentServices(android.content.Intent,android.content.pm.PackageManager.ResolveInfoFlags)",
+            "E1",
+        ),
+        Observation("method", "java.net.NetworkInterface#getNetworkInterfaces()", "E1"),
+        Observation("method", "java.net.NetworkInterface#getName()", "E1"),
+        Observation(
+            "method",
+            "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.location.LocationListener)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.app.PendingIntent)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.location.LocationManager#requestLocationUpdates(java.lang.String,android.location.LocationRequest,android.app.PendingIntent)",
+            "E1",
+        ),
+        Observation(
+            "method",
+            "android.location.LocationManager#requestLocationUpdates(java.lang.String,android.location.LocationRequest,java.util.concurrent.Executor,android.location.LocationListener)",
+            "E1",
+        ),
+    ]
+
+    findings = evaluate(load_core_pack(), observations)
+
+    assert [finding.rule_id for finding in findings] == [
+        "api.packages.query_intent_services",
+        "api.packages.query_intent_services_flags",
+        "api.network_interface.enumerate",
+        "api.network_interface.get_name",
+        "api.location.request_updates_listener",
+        "api.location.request_updates_pending_intent",
+        "api.location.request_updates_location_request_pending_intent",
+        "api.location.request_updates_location_request_listener",
+    ]
+    assert all(finding.evidence_tier == "E1" for finding in findings)
+    assert findings[0].data_categories == ("package_inventory",)
+    assert findings[2].data_categories == ("network_configuration",)
+    assert all(finding.data_categories == ("location",) for finding in findings[4:])
+    assert all(finding.status == "candidate" for finding in findings)
+    assert [finding.android_api_min for finding in findings] == [
+        1,
+        33,
+        1,
+        1,
+        1,
+        3,
+        31,
+        31,
+    ]
+
+
+def test_privacy_api_rules_reject_similar_overloads_and_preserve_limits():
+    findings = evaluate(
+        load_core_pack(),
+        [
+            Observation(
+                "method",
+                "android.content.pm.PackageManager#queryIntentActivities(android.content.Intent,int)",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "java.net.NetworkInterface#getInetAddresses()",
+                "E1",
+            ),
+            Observation(
+                "method",
+                "android.location.LocationManager#requestLocationUpdates(java.lang.String,int)",
+                "E1",
+            ),
+        ],
+    )
+
+    assert findings == ()
 
 
 def test_new_exact_rules_reject_similar_unrelated_and_overload_observations():
