@@ -35,19 +35,20 @@
 ### Task 1: Product skeleton and CI gates
 
 **Files:**
-- Create: `pyproject.toml`, `src/appprism/__init__.py`, `src/appprism/cli.py`, `tests/test_cli.py`
-- Create: `web/package.json`, `web/vite.config.ts`, `web/tsconfig.json`, `web/src/main.tsx`, `web/src/App.tsx`
-- Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.gitignore`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`
-- Modify: `README.md`
+- Create: `pyproject.toml`, `uv.lock`, `.python-version`, `src/appprism/__init__.py`, `src/appprism/cli.py`, `tests/test_cli.py`, `README.md`
+- Create: `web/package.json`, `web/package-lock.json`, `web/index.html`, `web/vite.config.ts`, `web/tsconfig.json`, `web/src/main.tsx`, `web/src/App.tsx`, `web/src/style.css`
+- Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`
+- Modify: `.gitignore`, `.github/workflows/docs.yml`, `scripts/check_markdown_links.py`, `tests/test_docs_links.py`
 
 **Interfaces:**
+- Project code and documentation use `GPL-3.0-or-later`; each optional analyzer and knowledge dataset retains its own license/provenance record.
 - `appprism --version` prints the installed package version and exits 0.
 - `appprism serve --host 127.0.0.1 --port <port>` starts only on loopback; a non-loopback bind requires a clear refusal.
 - `appprism open` selects an available loopback port, starts the service and opens the default browser; Ctrl-C shuts down the service and its worker children.
 - `npm run build` emits a static UI bundle under `web/dist`.
 
 - [ ] Write `test_cli_rejects_non_loopback_bind`, `test_cli_reports_version`, and `test_open_uses_loopback_and_stops_cleanly` with a mocked browser opener.
-- [ ] Run `uv run pytest tests/test_cli.py -q` and observe both expected failures.
+- [ ] Run `uv run pytest tests/test_cli.py -q` and observe the expected failures.
 - [ ] Implement CLI/package metadata and safe default server binding.
 - [ ] Run `uv run pytest -q`, `uv run ruff check .`, `uv run ruff format --check .`, `cd web && npm ci && npm run build`.
 - [ ] CI runs these checks on PRs into `develop`/`main`; release workflow builds versioned macOS artifacts on `v*` tags. The workflow verifies a cryptographic tag signature when the release key is configured; a tag's name alone is not treated as a signature.
