@@ -1,0 +1,29 @@
+name: macOS 15 parser isolation
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  colima-vz:
+    name: Colima/VZ owned fixture (macOS 15 arm64)
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Colima and Docker CLI
+        run: brew install colima docker
+
+      - name: Verify the macOS 15 isolation boundary
+        run: python3 scripts/isolation_smoke.py
