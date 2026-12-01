@@ -1,6 +1,6 @@
 # Parser isolation feasibility spike
 
-**Host tested:** macOS 27.2.1, arm64, 10 logical CPUs. **Date:** 2026-12-01.  
+**Host tested:** macOS 27.2.1, arm64, 10 logical CPUs. **Date:** 2026-12-01.
 **Status:** owned capability probes only. No APK-aware tools or APK files were opened during this isolation spike. This is not a macOS 15 validation or a security certification.
 
 ## Decision
