@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "appprism.core",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "generated_at": "2026-12-01",
   "evidence_ceiling": "E1",
   "sources": [
@@ -256,6 +256,60 @@
       "fetched_at": "2026-12-01",
       "artifact_sha256": "b52777c4510f3bf623755943127115179bed86fb8f4a12dbdb830be32d04436d",
       "hash_subject": "analytics/src/main/java/io/appmetrica/analytics/AppMetrica.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "adjust-android-api",
+      "publisher": "Adjust",
+      "url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/Adjust/sdk-core/src/main/java/com/adjust/sdk/Adjust.java",
+      "upstream_revision": "Adjust Android SDK v5.8.0; commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/LICENSE",
+      "license_artifact_sha256": "bd246ff98dbf942d71409648795bac922f5b64b71026ab5a3a7ebadd97478401",
+      "license_hash_subject": "LICENSE",
+      "license_hash_method": "SHA-256 of exact file bytes at pinned revision",
+      "covered_material": "public Adjust SDK initialization and event tracking signatures",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Adjust, android_sdk, v5.8.0, commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "613fec88b932707bae043656b43b671454d56d83771507a8b21e4ad3589db86f",
+      "hash_subject": "Adjust/sdk-core/src/main/java/com/adjust/sdk/Adjust.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "adjust-android-config-api",
+      "publisher": "Adjust",
+      "url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/Adjust/sdk-core/src/main/java/com/adjust/sdk/AdjustConfig.java",
+      "upstream_revision": "Adjust Android SDK v5.8.0; commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/LICENSE",
+      "license_artifact_sha256": "bd246ff98dbf942d71409648795bac922f5b64b71026ab5a3a7ebadd97478401",
+      "license_hash_subject": "LICENSE",
+      "license_hash_method": "SHA-256 of exact file bytes at pinned revision",
+      "covered_material": "public Adjust SDK configuration API signature for external device ID",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Adjust, android_sdk, v5.8.0, commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "6e902c672e4e342b7a3e2031f365c4467b4725ffc7290a5880906d3f9323c9c6",
+      "hash_subject": "Adjust/sdk-core/src/main/java/com/adjust/sdk/AdjustConfig.java",
+      "hash_method": "SHA-256 of exact file bytes at pinned revision"
+    },
+    {
+      "id": "adjust-android-event-api",
+      "publisher": "Adjust",
+      "url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/Adjust/sdk-core/src/main/java/com/adjust/sdk/AdjustEvent.java",
+      "upstream_revision": "Adjust Android SDK v5.8.0; commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62",
+      "license_spdx": "MIT",
+      "license_url": "https://github.com/adjust/android_sdk/blob/b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62/LICENSE",
+      "license_artifact_sha256": "bd246ff98dbf942d71409648795bac922f5b64b71026ab5a3a7ebadd97478401",
+      "license_hash_subject": "LICENSE",
+      "license_hash_method": "SHA-256 of exact file bytes at pinned revision",
+      "covered_material": "public Adjust SDK event revenue and callback parameter signatures",
+      "redistribution_decision": "attribution_required",
+      "attribution": "Adjust, android_sdk, v5.8.0, commit b31ee274a2d189c4ff705c2ee6c47ad09ca5eb62, MIT.",
+      "fetched_at": "2026-12-01",
+      "artifact_sha256": "cc5a91b32787a9a966a44df8f1b379b45bcb2eb4443b322af7ee32960f0fd187",
+      "hash_subject": "Adjust/sdk-core/src/main/java/com/adjust/sdk/AdjustEvent.java",
       "hash_method": "SHA-256 of exact file bytes at pinned revision"
     },
     {
@@ -1579,6 +1633,81 @@
         "appmetrica-android-source"
       ],
       "limitations": "A callsite does not reveal profile attributes, prove execution, identify the recipient traffic, or confirm successful transmission."
+    },
+    {
+      "id": "sdk.adjust.init",
+      "category_id": "analytics",
+      "data_categories": [],
+      "claim": "Callsite references Adjust.initSdk(AdjustConfig), the Adjust Android SDK initialization API.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.adjust.sdk.Adjust#initSdk(com.adjust.sdk.AdjustConfig)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API signature is present in the pinned Adjust Android SDK source.",
+      "source_ids": ["adjust-android-api"],
+      "limitations": "A callsite does not prove that initialization ran successfully, that the SDK was enabled, or that any data was collected or transmitted."
+    },
+    {
+      "id": "sdk.adjust.track_event",
+      "category_id": "analytics",
+      "data_categories": ["app_events"],
+      "claim": "Callsite references Adjust.trackEvent(AdjustEvent), an API for submitting an event to the Adjust SDK.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.adjust.sdk.Adjust#trackEvent(com.adjust.sdk.AdjustEvent)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "Exact public API signature and event-tracking purpose are documented in the pinned Adjust Android SDK source.",
+      "source_ids": ["adjust-android-api"],
+      "limitations": "A callsite does not prove the event object's content, that it was accepted by the SDK, or that event data was transmitted to Adjust."
+    },
+    {
+      "id": "sdk.adjust.event_revenue",
+      "category_id": "ads",
+      "data_categories": [],
+      "claim": "Callsite references AdjustEvent.setRevenue(double, String), which sets a revenue amount and currency on an Adjust event object.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.adjust.sdk.AdjustEvent#setRevenue(double,java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned Adjust source implements this exact API by assigning revenue and currency fields to the event object.",
+      "source_ids": ["adjust-android-event-api"],
+      "limitations": "A callsite identifies a configured event value only; it does not prove the value, that the event was later tracked, or that revenue information was transmitted."
+    },
+    {
+      "id": "sdk.adjust.event_callback_parameter",
+      "category_id": "analytics",
+      "data_categories": [],
+      "claim": "Callsite references AdjustEvent.addCallbackParameter(String, String), which adds an application-supplied key and value to an Adjust event object.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.adjust.sdk.AdjustEvent#addCallbackParameter(java.lang.String,java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned Adjust source implements this exact API by adding validated key/value pairs to event callback parameters.",
+      "source_ids": ["adjust-android-event-api"],
+      "limitations": "The key/value semantics are unknown and may be arbitrary; this callsite does not prove the event was tracked or any parameter was transmitted."
+    },
+    {
+      "id": "sdk.adjust.external_device_id",
+      "category_id": "trackers",
+      "data_categories": ["device_identifier"],
+      "claim": "Callsite references AdjustConfig.setExternalDeviceId(String), which configures an application-supplied external device ID for the Adjust SDK.",
+      "match": {
+        "kind": "method_exact",
+        "pattern": "com.adjust.sdk.AdjustConfig#setExternalDeviceId(java.lang.String)"
+      },
+      "evidence_tier": "E1",
+      "confidence": "medium",
+      "confidence_rationale": "The pinned Adjust source assigns the method argument to its externalDeviceId configuration field.",
+      "source_ids": ["adjust-android-config-api"],
+      "limitations": "This is a custom external device ID and may be null or arbitrary; the callsite does not establish its value, origin, use, or transmission."
     }
   ]
 }
