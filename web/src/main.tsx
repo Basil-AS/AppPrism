@@ -26,14 +26,14 @@ void bootstrapPromise.then(
     () => {
       appRoot.render(
         <StrictMode>
-          <App sessionStatus="ready" />
+        <App api={api} sessionStatus="ready" />
         </StrictMode>,
       );
     },
     () => {
       appRoot.render(
         <StrictMode>
-          <App sessionStatus="unavailable" />
+        <App api={api} sessionStatus="unavailable" />
         </StrictMode>,
       );
     },
