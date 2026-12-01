@@ -9,6 +9,7 @@ import {
   type ArtifactSummary,
   validateArtifactFile,
 } from "./catalog";
+import { downloadFdroidVersion, loadFdroidVersions, searchFdroid, type FdroidApp, type FdroidVersion } from "./sources";
 
 type SessionStatus = "starting" | "ready" | "unavailable";
 
@@ -35,6 +36,7 @@ export function App({
   const [selected, setSelected] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [activePage, setActivePage] = useState<"library" | "sources">("library");
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -160,9 +162,12 @@ export function App({
         </a>
         <div className="nav-caption">WORKSPACE</div>
         <nav className="primary-nav">
-          <a className="nav-item active" href="#library" aria-current="page">
+          <button className={`nav-item ${activePage === "library" ? "active" : ""}`} onClick={() => setActivePage("library")} aria-current={activePage === "library" ? "page" : undefined}>
             <Icon name="grid" /><span>Library</span><span className="nav-count">{artifacts.length}</span>
-          </a>
+          </button>
+          <button className={`nav-item ${activePage === "sources" ? "active" : ""}`} onClick={() => setActivePage("sources")} aria-current={activePage === "sources" ? "page" : undefined}>
+            <Icon name="search" /><span>Sources</span><span className="nav-count source-count">F-Droid</span>
+          </button>
           <button className="nav-item" disabled title="Analysis becomes available after a verified isolated worker is configured">
             <Icon name="pulse" /><span>Analysis queue</span><span className="nav-soon">Soon</span>
           </button>
@@ -182,14 +187,14 @@ export function App({
 
       <main className="main-area" id="library" inert={importOpen}>
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>Library</strong></div>
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activePage === "library" ? "Library" : "Sources"}</strong></div>
           <div className={`connection ${sessionStatus}`}>
             <span className="connection-dot" />
             {sessionStatus === "ready" ? "Running locally" : sessionStatus === "starting" ? "Connecting…" : "Service unavailable"}
           </div>
         </header>
 
-        <section className="content">
+        {activePage === "library" ? <section className="content">
           <div className="page-heading">
             <div>
               <div className="eyebrow"><span className="eyebrow-line" /> YOUR PRIVATE WORKSPACE</div>
@@ -232,7 +237,15 @@ export function App({
 
           <div className="analysis-note"><span className="analysis-note-icon"><Icon name="spark" /></span><p><strong>Evidence-first analysis is being built.</strong> The current workspace safely archives APK bytes. Analysis will appear after the isolated parser worker passes its security checks.</p><span className="note-status">IMPORT READY</span></div>
           <footer className="page-footer"><span>APPPRISM · LOCAL AND OPEN SOURCE</span><span><Icon name="shield" /> Your files remain yours</span></footer>
-        </section>
+        </section> : <SourcesView api={api} onImported={(items, label) => {
+          setArtifacts((current) => {
+            const byHash = new Map(current.map((artifact) => [artifact.sha256, artifact]));
+            for (const artifact of items) byHash.set(artifact.sha256, artifact);
+            return [...byHash.values()].sort((a, b) => b.imported_at.localeCompare(a.imported_at));
+          });
+          setNotice(label);
+          setError(undefined);
+        }} />}
       </main>
 
       {importOpen && (
@@ -253,6 +266,112 @@ export function App({
       )}
     </div>
   );
+}
+
+function SourcesView({ api, onImported }: {
+  api?: ApiClient;
+  onImported(items: ArtifactSummary[], notice: string): void;
+}) {
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<FdroidApp[]>([]);
+  const [selectedApp, setSelectedApp] = useState<FdroidApp>();
+  const [versions, setVersions] = useState<FdroidVersion[]>([]);
+  const [selectedCodes, setSelectedCodes] = useState<number[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function submitSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!api || !query.trim()) return;
+    setLoading(true);
+    setError("");
+    setNotice("");
+    setSelectedApp(undefined);
+    setVersions([]);
+    try {
+      setMatches(await searchFdroid(api, query.trim()));
+    } catch (cause) {
+      setMatches([]);
+      setError(cause instanceof Error ? cause.message : "F-Droid search failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function selectApp(app: FdroidApp) {
+    if (!api) return;
+    setSelectedApp(app);
+    setVersions([]);
+    setSelectedCodes([]);
+    setError("");
+    setLoading(true);
+    try {
+      const result = await loadFdroidVersions(api, app.package_name);
+      setVersions(result.versions);
+      if (result.versions[0]) setSelectedCodes([result.versions[0].version_code]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load versions");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function toggleVersion(code: number) {
+    setSelectedCodes((current) => current.includes(code) ? current.filter((value) => value !== code) : [...current, code]);
+  }
+
+  async function downloadSelected() {
+    if (!api || !selectedApp || selectedCodes.length === 0 || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice(`Downloading ${selectedCodes.length} ${selectedCodes.length === 1 ? "version" : "versions"}…`);
+    const imported: ArtifactSummary[] = [];
+    const failures: string[] = [];
+    for (const code of selectedCodes) {
+      try {
+        imported.push(await downloadFdroidVersion(api, selectedApp.package_name, code));
+      } catch (cause) {
+        failures.push(`${code}: ${cause instanceof Error ? cause.message : "Download failed"}`);
+      }
+    }
+    if (imported.length > 0) {
+      onImported(imported, `Added ${imported.length} F-Droid ${imported.length === 1 ? "version" : "versions"} to your library`);
+    }
+    if (failures.length > 0) {
+      setError(failures.join(" · "));
+      setNotice(imported.length > 0 ? `Added ${imported.length} version${imported.length === 1 ? "" : "s"}; some downloads failed` : "No versions were downloaded");
+    } else {
+      setNotice(`Added ${imported.length} version${imported.length === 1 ? "" : "s"} to your local library`);
+    }
+    setBusy(false);
+  }
+
+  return <section className="content sources-content">
+    <div className="page-heading">
+      <div><div className="eyebrow"><span className="eyebrow-line" /> SIGNED REPOSITORY INDEX</div><h1>Find an application</h1><p className="page-subtitle">Search F-Droid and browse the versions in its verified catalog.</p></div>
+    </div>
+    <div className="source-assurance"><span className="source-check"><Icon name="check" /></span><div><strong>Verified source</strong><span>AppPrism verifies F-Droid’s signed index and checks each downloaded APK against its signed SHA-256 and size.</span></div><span className="source-badge">F-DROID</span></div>
+    <form className="source-search" onSubmit={(event) => void submitSearch(event)}>
+      <label htmlFor="fdroid-query">App name or package name</label>
+      <div className="source-search-row"><div className="search-box source-search-box"><Icon name="search" /><input id="fdroid-query" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="e.g. AntennaPod or org.example.app" /></div><button className="button button-primary" type="submit" disabled={!api || loading || !query.trim()}>{loading ? <><span className="spinner spinner-small" /> {selectedApp ? "Loading versions…" : "Searching…"}</> : <><Icon name="search" /> Search F-Droid</>}</button></div>
+      <p>Search and downloads run through the local AppPrism service. APKs are stored unchanged on this device.</p>
+    </form>
+    {error && <div className="alert alert-error" role="alert"><Icon name="alert" />{error}</div>}
+    {notice && <div className="alert alert-success" role="status"><Icon name="check" />{notice}</div>}
+    <div className="source-results-grid">
+      <section className="library-panel source-panel" aria-labelledby="source-matches-title">
+        <div className="panel-heading"><div><h2 id="source-matches-title">Matching apps <span>{matches.length}</span></h2><p>Names and versions come from the signed F-Droid index.</p></div></div>
+        {matches.length === 0 ? <div className="source-empty"><span className="source-empty-icon"><Icon name="android" /></span><strong>{loading ? "Looking up the signed index…" : query ? "No matching apps yet" : "Search the F-Droid catalog"}</strong><span>{query ? "Check the spelling or try a package name." : "Search by app name or exact package name."}</span></div> : <div className="source-match-list">{matches.map((app) => <button key={app.package_name} disabled={loading || busy} className={`source-match ${selectedApp?.package_name === app.package_name ? "selected" : ""}`} onClick={() => void selectApp(app)}><span className="source-match-icon"><Icon name="android" /></span><span className="source-match-copy"><strong>{app.name}</strong><small>{app.package_name}</small><span>{app.summary || "No summary in the repository index"}</span></span><span className="source-version-count">{app.version_count}<small>versions</small></span></button>)}</div>}
+      </section>
+      <section className="library-panel source-panel version-panel" aria-labelledby="versions-title">
+        <div className="panel-heading"><div><h2 id="versions-title">Versions <span>{versions.length}</span></h2><p>{selectedApp ? `${selectedApp.name} · ${selectedApp.package_name}` : "Choose an app to browse available builds."}</p></div></div>
+        {!selectedApp ? <div className="source-empty"><span className="source-empty-icon"><Icon name="layers" /></span><strong>Choose an application</strong><span>Available archive versions will appear here.</span></div> : versions.length === 0 ? <div className="source-empty"><span className="spinner" /><strong>{loading ? "Loading versions…" : "No versions listed"}</strong></div> : <><div className="version-list">{versions.map((version) => <label key={version.version_code} className="version-row"><input type="checkbox" checked={selectedCodes.includes(version.version_code)} onChange={() => toggleVersion(version.version_code)} disabled={busy} /><span className="version-main"><strong>{version.version_name || `Build ${version.version_code}`}</strong><small>Build {version.version_code}</small></span><span className="version-size">{formatBytes(version.size)}</span><span className="version-hash" title={version.sha256}>SHA-256 · {version.sha256.slice(0, 12)}…</span></label>)}</div><div className="version-actions"><div className="version-selection"><span>{selectedCodes.length} selected</span><button type="button" className="selection-link" onClick={() => setSelectedCodes(selectedCodes.length === versions.length ? (versions[0] ? [versions[0].version_code] : []) : versions.map((version) => version.version_code))} disabled={busy}>{selectedCodes.length === versions.length ? "Latest only" : "Select all"}</button></div><button className="button button-primary" onClick={() => void downloadSelected()} disabled={busy || selectedCodes.length === 0}>{busy ? <><span className="spinner spinner-small" /> Downloading…</> : <><Icon name="download" /> Download selected</>}</button></div></>}
+      </section>
+    </div>
+    <footer className="page-footer"><span>APPPRISM · F-DROID SIGNED INDEX</span><span><Icon name="shield" /> Original APK bytes are preserved</span></footer>
+  </section>;
 }
 
 function Stat({ label, value, icon, detail, tone }: { label: string; value: string; icon: IconName; detail: string; tone: string }) {
@@ -279,7 +398,7 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-type IconName = "grid" | "pulse" | "compare" | "shield" | "plus" | "box" | "database" | "layers" | "search" | "android" | "spark" | "lock" | "upload" | "file" | "close" | "alert" | "check";
+type IconName = "grid" | "pulse" | "compare" | "shield" | "plus" | "box" | "database" | "layers" | "search" | "android" | "spark" | "lock" | "upload" | "download" | "file" | "close" | "alert" | "check";
 
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, ReactNode> = {
@@ -296,6 +415,7 @@ function Icon({ name }: { name: IconName }) {
     spark: <><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></>,
     lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></>,
     upload: <><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M20 16v4H4v-4"/></>,
+    download: <><path d="M12 4v12m-5-5 5 5 5-5"/><path d="M4 20h16"/></>,
     file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></>,
     close: <><path d="m18 6-12 12M6 6l12 12"/></>,
     alert: <><path d="M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></>,

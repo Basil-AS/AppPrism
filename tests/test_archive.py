@@ -43,6 +43,19 @@ def test_rejects_duplicate_zip_member_names(tmp_path):
         Catalog(tmp_path / "data").import_artifact(path)
 
 
+def test_standalone_apk_accepts_case_distinct_resource_paths(tmp_path):
+    path = tmp_path / "case-distinct.apk"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("AndroidManifest.xml", b"binary or textual manifest")
+        archive.writestr("res/A1.xml", b"upper resource")
+        archive.writestr("res/a1.xml", b"lower resource")
+
+    result = Catalog(tmp_path / "data").import_artifact(path)
+
+    assert result.container_kind == "apk"
+    assert result.size == path.stat().st_size
+
+
 def test_rejects_symbolic_link_members(tmp_path):
     path = tmp_path / "link.apk"
     info = zipfile.ZipInfo("link.apk")
