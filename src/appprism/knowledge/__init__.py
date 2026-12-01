@@ -12,6 +12,8 @@ from importlib.resources import files
 from types import MappingProxyType
 from typing import Any, Literal
 
+from appprism.locations import StaticLocation
+
 EvidenceTier = Literal["E0", "E1", "E2", "E3"]
 Confidence = Literal["low", "medium", "high"]
 _TIER_RANK = {"E0": 0, "E1": 1, "E2": 2, "E3": 3}
@@ -52,7 +54,7 @@ class Observation:
     kind: str
     value: str
     evidence_tier: EvidenceTier
-    location: str | None = None
+    location: StaticLocation | str | None = None
     sdk_version: str | None = None
 
 
@@ -72,7 +74,7 @@ class KnowledgeFinding:
     ]
     source_ids: tuple[str, ...]
     data_categories: tuple[str, ...]
-    location: str | None
+    location: StaticLocation | str | None
     android_api_min: int | None
     limitations: str
 
