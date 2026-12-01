@@ -2,9 +2,12 @@
 
 import os
 import tempfile
+import time
 from dataclasses import asdict
 from pathlib import Path
+from threading import Lock
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException
@@ -13,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from appprism.archive import MAX_CONTAINER_BYTES
 from appprism.errors import ArtifactImportError
+from appprism.fdroid import FdroidIndex, FdroidSource
 from appprism.importer import Catalog
 from appprism.models import SourceRecord
 
@@ -20,6 +24,31 @@ MAX_UPLOAD_BYTES = MAX_CONTAINER_BYTES
 MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
 ALLOWED_SUFFIXES = {".apk", ".apks", ".xapk", ".apkm"}
+FDROID_INDEX_TTL_SECONDS = 12 * 60 * 60
+
+
+class FdroidIndexCache:
+    """Keep only a successfully verified signed index in process memory."""
+
+    def __init__(
+        self, source: FdroidSource, ttl_seconds: int = FDROID_INDEX_TTL_SECONDS
+    ):
+        self.source = source
+        self.ttl_seconds = ttl_seconds
+        self._lock = Lock()
+        self._index: FdroidIndex | None = None
+        self._loaded_at = 0.0
+
+    def get(self) -> FdroidIndex:
+        now = time.monotonic()
+        with self._lock:
+            if self._index is None or now - self._loaded_at >= self.ttl_seconds:
+                index = self.source.refresh()
+                if not index.verified:
+                    raise ArtifactImportError("F-Droid index signature is not verified")
+                self._index = index
+                self._loaded_at = time.monotonic()
+            return self._index
 
 
 class _UploadBodyTooLarge(MultiPartException):
@@ -71,10 +100,12 @@ def create_catalog_router(
     catalog: Catalog | None,
     *,
     max_upload_bytes: int = MAX_UPLOAD_BYTES,
+    fdroid_source: FdroidSource | None = None,
 ) -> APIRouter:
     if not isinstance(max_upload_bytes, int) or max_upload_bytes <= 0:
         raise ValueError("max_upload_bytes must be a positive integer")
     router = APIRouter(prefix="/api/v1")
+    fdroid_cache = FdroidIndexCache(fdroid_source or FdroidSource())
 
     def require_catalog() -> Catalog:
         if catalog is None:
@@ -172,5 +203,112 @@ def create_catalog_router(
             return asdict(summary)
         finally:
             await form.close()
+
+    def fdroid_index() -> FdroidIndex:
+        try:
+            return fdroid_cache.get()
+        except (ArtifactImportError, OSError, RuntimeError, httpx.HTTPError) as exc:
+            raise HTTPException(
+                status_code=502, detail="F-Droid index unavailable"
+            ) from exc
+
+    @router.post("/sources/fdroid/search")
+    def search_fdroid(payload: dict) -> dict:
+        query = payload.get("query")
+        if (
+            set(payload) != {"query"}
+            or not isinstance(query, str)
+            or not query.strip()
+            or len(query) > 200
+        ):
+            raise HTTPException(
+                status_code=422, detail="query must be a non-empty string"
+            )
+        index = fdroid_index()
+        items = []
+        for app in index.search(query):
+            package = app.get("packageName")
+            if not isinstance(package, str):
+                continue
+            items.append(
+                {
+                    "package_name": package,
+                    "name": str(app.get("name") or package),
+                    "summary": str(app.get("summary") or ""),
+                    "version_count": len(index.versions(package)),
+                }
+            )
+        return {"items": items}
+
+    @router.get("/sources/fdroid/apps/{package_name}/versions")
+    def fdroid_versions(package_name: str) -> dict:
+        index = fdroid_index()
+        versions = index.versions(package_name)
+        return {
+            "package_name": package_name,
+            "versions": [
+                {
+                    "version_code": item.version_code,
+                    "version_name": item.version_name,
+                    "size": item.size,
+                    "sha256": item.sha256,
+                }
+                for item in versions
+            ],
+        }
+
+    @router.post("/sources/fdroid/download")
+    def download_fdroid(payload: dict) -> dict:
+        package = payload.get("package_name")
+        code = payload.get("version_code")
+        if (
+            set(payload) != {"package_name", "version_code"}
+            or not isinstance(package, str)
+            or not isinstance(code, int)
+            or isinstance(code, bool)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="package_name and integer version_code are required",
+            )
+        index = fdroid_index()
+        version = next(
+            (item for item in index.versions(package) if item.version_code == code),
+            None,
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="F-Droid version not found")
+        if version.size > max_upload_bytes:
+            raise HTTPException(
+                status_code=413, detail="F-Droid APK exceeds the configured byte limit"
+            )
+        try:
+            with tempfile.TemporaryDirectory(prefix="appprism-fdroid-") as temp_dir:
+                path = fdroid_cache.source.download(index, version, Path(temp_dir))
+                imported = require_catalog().import_artifact(
+                    path,
+                    SourceRecord(
+                        source="fdroid",
+                        reference=f"{version.package_name}@{version.version_code}",
+                    ),
+                )
+        except (ArtifactImportError, OSError, RuntimeError, httpx.HTTPError) as exc:
+            raise HTTPException(
+                status_code=502, detail="F-Droid APK download or import failed"
+            ) from exc
+        summary = require_catalog().artifact_summary(imported.sha256)
+        if summary is None:
+            raise HTTPException(
+                status_code=500, detail="Imported F-Droid artifact is missing"
+            )
+        app = next(
+            (item for item in index.apps if item.get("packageName") == package), {}
+        )
+        return {
+            **asdict(summary),
+            "package_name": package,
+            "version_code": code,
+            "app_name": str(app.get("name") or package),
+        }
 
     return router

@@ -25,6 +25,14 @@ The compiled browser UI is served locally. The UI uses no external fonts, script
 
 The browser and local API can import `.apk`, bundletool/SAI `.apks`, supported `.xapk`, and supported `.apkm` containers into a SHA-256-addressed store. Batch uploads are sent one file at a time; each file is capped at 2 GiB and streamed to a private temporary file before import. The catalog preserves original bytes and inventories APK/opaque sidecar members without decoding their contents. Package identity, signatures, split completeness, and behavior remain unverified; analysis is not enabled until its isolated parser worker is validated.
 
+The authenticated API also searches the official F-Droid repository, lists indexed versions, and downloads one selected version. It verifies the signed repository index before use, keeps that index in memory for up to 12 hours, downloads only from the fixed `f-droid.org` repository/archive endpoints, and verifies the APK's signed SHA-256 and size before catalog import. Imported entries record `fdroid` provenance with the package and version code. These source actions do not use the F-Droid display API or accept caller-supplied URLs:
+
+- `POST /api/v1/sources/fdroid/search` with `{"query":"…"}`
+- `GET /api/v1/sources/fdroid/apps/{package_name}/versions`
+- `POST /api/v1/sources/fdroid/download` with `{"package_name":"…","version_code":123}`
+
+Downloads use the same configured 2 GiB cap as local imports. APK contents are preserved as supplied; this API does not parse or execute them.
+
 The default catalog location is `~/Library/Application Support/AppPrism` on macOS and `$XDG_DATA_HOME/appprism` (or `~/.local/share/appprism`) on Linux. `APPPRISM_DATA_DIR` can select another private local path. AppPrism enforces mode `0700` on the data, blob, and staging directories and mode `0600` on SQLite, temporary uploads, and blob files, including existing paths it opens. Do not point it at a shared directory.
 
 ## Contributing
