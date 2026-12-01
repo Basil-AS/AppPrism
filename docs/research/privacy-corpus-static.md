@@ -71,3 +71,7 @@ See [build and acquisition contract](../architecture/acquisition-and-analysis.md
 - [Best practices for unique identifiers](https://developer.android.com/identity/user-data-ids)
 - [Android App Bundle format](https://developer.android.com/guide/app-bundle)
 - [Existing large-APK tool measurements](tool-benchmark-large-apks.md)
+
+## Follow-up corpus
+
+See [second corpus and coverage gaps](privacy-corpus-static-batch2.md) for additional measurements, late base/split reconciliation, first-party telemetry and protected/opaque coverage. This original summary remains scoped to its 20 inputs.
