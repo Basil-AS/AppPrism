@@ -18,6 +18,7 @@ from appprism.models import (
     IdentityStatus,
     Installability,
     ResolutionContext,
+    SignatureConflict,
     TOCMembership,
     VariantStatus,
     validate_sha256,
@@ -90,6 +91,7 @@ class BuildCandidate:
     variant_id: str | None = None
     conflicts: tuple[GroupingConflict, ...] = ()
     competing_member_sha256s: tuple[str, ...] = ()
+    signature_conflicts: tuple[SignatureConflict, ...] = ()
 
     def __post_init__(self):
         members = _members_by_hash(self.members)
@@ -113,7 +115,7 @@ class BuildCandidate:
         ):
             raise ValueError("invalid candidate TOC variant")
         if any(
-            conflict not in ("base", "signer", "split", "variant")
+            conflict not in ("base", "signature", "signer", "split", "variant")
             for conflict in self.conflicts
         ):
             raise ValueError("invalid grouping conflict")
@@ -131,8 +133,22 @@ class BuildCandidate:
             for member in members
         ) or _incompatible_dimensions(members):
             raise ValueError("conflicting variant metadata in a snapshot")
+        signature_conflicts = tuple(
+            sorted(
+                set(self.signature_conflicts),
+                key=lambda conflict: (conflict.member_sha256, conflict.observation_ids),
+            )
+        )
+        if {conflict.member_sha256 for conflict in signature_conflicts} - {
+            member.sha256 for member in members
+        }:
+            raise ValueError("signature conflict must reference a selected APK member")
+        conflicts = set(self.conflicts) - {"signature"}
+        if signature_conflicts:
+            conflicts.add("signature")
+        object.__setattr__(self, "signature_conflicts", signature_conflicts)
         object.__setattr__(self, "members", members)
-        object.__setattr__(self, "conflicts", tuple(sorted(set(self.conflicts))))
+        object.__setattr__(self, "conflicts", tuple(sorted(conflicts)))
         object.__setattr__(self, "competing_member_sha256s", competing)
 
     @property
@@ -156,7 +172,7 @@ class BuildCandidate:
             or dependencies in ("missing", "cyclic")
             or variant == "incompatible"
             or completeness in ("partial", "conflicting")
-            or {"base", "split"}.intersection(self.conflicts)
+            or {"base", "signature", "split"}.intersection(self.conflicts)
         ):
             installability = "blocked"
         elif (
@@ -185,6 +201,7 @@ class BuildCandidate:
             missing_split_types=missing_types,
             conflicts=self.conflicts,
             competing_member_sha256s=self.competing_member_sha256s,
+            signature_conflicts=self.signature_conflicts,
             member_evidence=tuple(
                 BuildMemberEvidence(
                     member.sha256,

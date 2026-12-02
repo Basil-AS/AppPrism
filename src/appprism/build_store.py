@@ -3,8 +3,9 @@
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterable
-from dataclasses import asdict
+from collections.abc import Iterable, Mapping
+from contextlib import closing
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from appprism.builds import BuildCandidate, resolve_candidates
@@ -18,6 +19,7 @@ from appprism.models import (
     BuildSnapshot,
     DeviceProfile,
     ResolutionContext,
+    SignatureConflict,
     SignatureVerification,
     TOCMembership,
 )
@@ -29,7 +31,8 @@ def _json(value) -> str:
 
 _RESOLVED_MEMBERS = """
     SELECT DISTINCT manifest.metadata, signature.result, selected.evidence, selected.member_sha256,
-           manifest.id AS manifest_id, signature.id AS signature_id
+           manifest.id AS manifest_id, signature.id AS signature_id,
+           manifest.rowid AS manifest_order, signature.rowid AS signature_order
     FROM build_resolution_members AS selected
     JOIN apk_manifest_observations AS manifest
       ON manifest.id = selected.manifest_observation_id
@@ -50,13 +53,12 @@ class BuildStore:
     def save(self, candidate: BuildCandidate) -> BuildResolution:
         """Append a considered selection, or return the existing record on retry."""
         snapshot = candidate.snapshot
-        resolution = candidate.resolution
-        selection = _json(asdict(resolution))
-        resolution_id = resolution.id
-
         with transaction(self.database_path) as connection:
             for member in candidate.members:
                 self._save_member(connection, member)
+            resolution = _with_signature_conflicts(connection, candidate).resolution
+            selection = _json(resolution.payload())
+            resolution_id = resolution.id
             self._save_snapshot(connection, snapshot)
             inserted = connection.execute(
                 """INSERT INTO build_resolutions (id, snapshot_id, version, selection)
@@ -214,9 +216,13 @@ class BuildStore:
                 raise ValueError("conflicting build snapshot data")
 
     def reconcile(
-        self, new_members: Iterable[APKMember], context: ResolutionContext | None = None
+        self,
+        new_members: Iterable[APKMember],
+        context: ResolutionContext | None = None,
+        *,
+        manifest_observation_ids: Mapping[str, str] | None = None,
     ) -> tuple[BuildCandidate, ...]:
-        """Resolve new observations with archived candidates for their package and version."""
+        """Resolve new observations and the latest archived manifests, or pin exact manifest IDs."""
         pending: dict[str, list[APKMember]] = defaultdict(list)
         identities = set()
         for member in new_members:
@@ -228,37 +234,71 @@ class BuildStore:
             ):
                 identities.add((member.package_name, str(member.long_version_code)))
 
-        archived = []
-        for sha256, observations in pending.items():
-            for row in query(
-                self.database_path,
-                _RESOLVED_MEMBERS + " WHERE manifest.member_sha256 = ?",
-                (sha256,),
-            ):
-                old = _read_member(row)
-                observations = [
-                    member.with_evidence_from(old) for member in observations
+        requested = dict(manifest_observation_ids or {})
+        with closing(sqlite3.connect(self.database_path, timeout=30)) as connection:
+            connection.row_factory = sqlite3.Row
+            connection.execute("BEGIN")
+            hashes = set(pending)
+            for identity in sorted(identities):
+                hashes.update(
+                    row["member_sha256"]
+                    for row in connection.execute(
+                        """SELECT member_sha256 FROM apk_manifest_observations
+                           WHERE package_name = ? AND long_version_code = ?""",
+                        identity,
+                    )
+                )
+
+            members = []
+            for sha256 in sorted(hashes):
+                history = [
+                    (_read_member(row), row)
+                    for row in connection.execute(
+                        _RESOLVED_MEMBERS + " WHERE manifest.member_sha256 = ?",
+                        (sha256,),
+                    )
                 ]
-            pending[sha256] = observations
-        for identity in sorted(identities):
-            rows = query(
-                self.database_path,
-                _RESOLVED_MEMBERS
-                + " WHERE manifest.package_name = ? AND manifest.long_version_code = ?",
-                identity,
+                preferred_id = requested.pop(sha256, None)
+                if sha256 in pending:
+                    preferred = pending[sha256]
+                    if preferred_id is not None and any(
+                        member.manifest_observation_id != preferred_id
+                        for member in preferred
+                    ):
+                        raise ValueError(
+                            "requested manifest observation conflicts with supplied member"
+                        )
+                else:
+                    member = _select_archived_observation(history, preferred_id)
+                    if (
+                        member.package_name,
+                        str(member.long_version_code),
+                    ) not in identities:
+                        if preferred_id is not None:
+                            raise ValueError(
+                                "requested manifest observation does not match package and version"
+                            )
+                        continue
+                    preferred = [member]
+                for previous, _ in history:
+                    preferred = [
+                        member.with_evidence_from(previous) for member in preferred
+                    ]
+                members.extend(preferred)
+
+            if requested:
+                raise ValueError(
+                    "requested manifest observation was not found in reconciliation scope"
+                )
+            candidates = (
+                resolve_candidates(members)
+                if context is None
+                else resolve_candidates(members, context)
             )
-            archived.extend(
-                _read_member(row) for row in rows if row["member_sha256"] not in pending
+            return tuple(
+                _with_signature_conflicts(connection, candidate)
+                for candidate in candidates
             )
-        members = [
-            member for observations in pending.values() for member in observations
-        ]
-        members.extend(archived)
-        return (
-            resolve_candidates(members)
-            if context is None
-            else resolve_candidates(members, context)
-        )
 
     def get_snapshot(self, snapshot_id: str) -> BuildSnapshot | None:
         rows = query(
@@ -310,15 +350,73 @@ class BuildStore:
             variant_id=selection["variant_id"],
             conflicts=selection["conflicts"],
             competing_member_sha256s=selection["competing_member_sha256s"],
+            signature_conflicts=tuple(
+                SignatureConflict(**conflict)
+                for conflict in selection.get("signature_conflicts", ())
+            ),
         )
         resolution = candidate.resolution
         if (
             candidate.snapshot != snapshot
             or resolution.id != resolution_id
-            or _json(asdict(resolution)) != row["selection"]
+            or _json(resolution.payload()) != row["selection"]
         ):
             raise ValueError("build resolution failed its identity check")
         return candidate
+
+
+def _select_archived_observation(
+    history: list[tuple[APKMember, sqlite3.Row]], requested_id: str | None
+) -> APKMember:
+    manifests = [
+        (member, row)
+        for member, row in history
+        if requested_id is None or row["manifest_id"] == requested_id
+    ]
+    if not manifests:
+        raise ValueError("requested manifest observation was not found for this APK")
+    selected, _ = max(manifests, key=lambda entry: entry[1]["manifest_order"])
+    # A missing result adds evidence but cannot override a recorded definitive result.
+    signature_source, _ = max(
+        history,
+        key=lambda entry: (
+            entry[0].signature.state != "unavailable",
+            entry[1]["signature_order"],
+        ),
+    )
+    return replace(selected, signature=signature_source.signature)
+
+
+def _with_signature_conflicts(
+    connection: sqlite3.Connection, candidate: BuildCandidate
+) -> BuildCandidate:
+    conflicts = []
+    for member in candidate.members:
+        attempts = defaultdict(set)
+        observations = [(member.signature_observation_id, member.signature)]
+        for observation_id, result in connection.execute(
+            "SELECT id, result FROM apk_signature_observations WHERE member_sha256 = ?",
+            (member.sha256,),
+        ):
+            signature = SignatureVerification(**json.loads(result))
+            if signature.observation_id(member.sha256) != observation_id:
+                raise ValueError(
+                    "archived signature observation failed its identity check"
+                )
+            observations.append((observation_id, signature))
+        for observation_id, signature in observations:
+            if signature.attempt_key is not None and signature.state != "unavailable":
+                attempts[signature.attempt_key].add(
+                    (observation_id, signature.state, signature.current_signer_sha256s)
+                )
+        for results in attempts.values():
+            if len({(state, signers) for _, state, signers in results}) > 1:
+                conflicts.append(
+                    SignatureConflict(
+                        member.sha256, tuple(result[0] for result in results)
+                    )
+                )
+    return replace(candidate, signature_conflicts=tuple(conflicts))
 
 
 def _read_member(row: sqlite3.Row) -> APKMember:

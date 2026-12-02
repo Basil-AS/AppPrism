@@ -735,3 +735,170 @@ def test_reconcile_uses_explicit_manifest_revision_for_the_same_bytes(tmp_path):
     assert second.members == (improved,)
     assert second.snapshot == first.snapshot
     assert store.get_candidate(first.resolution.id) == first
+
+
+def test_original_build_layout_is_rejected_at_open_without_altering_saved_records(
+    tmp_path,
+):
+    path = tmp_path / "catalog.sqlite3"
+    base = apk("base")
+    snapshot = BuildSnapshot((base.sha256,))
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            SCHEMA
+            + """
+            PRAGMA user_version = 1;
+            CREATE TABLE applications (package_name TEXT PRIMARY KEY);
+            CREATE TABLE apk_members (
+                sha256 TEXT PRIMARY KEY REFERENCES blobs(sha256),
+                package_name TEXT REFERENCES applications(package_name),
+                metadata TEXT NOT NULL CHECK(json_valid(metadata))
+            );
+            CREATE TABLE build_snapshots (id TEXT PRIMARY KEY, manifest_version INTEGER NOT NULL);
+            CREATE TABLE build_snapshot_members (
+                snapshot_id TEXT NOT NULL REFERENCES build_snapshots(id),
+                member_sha256 TEXT NOT NULL REFERENCES apk_members(sha256),
+                PRIMARY KEY (snapshot_id, member_sha256)
+            );
+            CREATE TABLE build_resolutions (
+                id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL REFERENCES build_snapshots(id),
+                version INTEGER NOT NULL, selection TEXT NOT NULL CHECK(json_valid(selection))
+            );
+            CREATE INDEX build_resolutions_by_snapshot ON build_resolutions(snapshot_id, id);
+            """
+        )
+        connection.execute(
+            "INSERT INTO blobs VALUES (?, ?, ?)", (base.sha256, 4, "base")
+        )
+        connection.execute("INSERT INTO applications VALUES (?)", (base.package_name,))
+        connection.execute(
+            "INSERT INTO apk_members VALUES (?, ?, '{}')",
+            (base.sha256, base.package_name),
+        )
+        connection.execute("INSERT INTO build_snapshots VALUES (?, 1)", (snapshot.id,))
+        connection.execute(
+            "INSERT INTO build_snapshot_members VALUES (?, ?)",
+            (snapshot.id, base.sha256),
+        )
+        connection.execute(
+            "INSERT INTO build_resolutions VALUES ('legacy', ?, 1, '{}')",
+            (snapshot.id,),
+        )
+    before = path.read_bytes()
+
+    with pytest.raises(
+        ValueError, match="unsupported pre-release build catalog layout"
+    ):
+        BuildStore(path)
+    with pytest.raises(
+        ValueError, match="unsupported pre-release build catalog layout"
+    ):
+        Catalog(tmp_path)
+
+    assert path.read_bytes() == before
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT id, snapshot_id, version FROM build_resolutions"
+        ).fetchone() == ("legacy", snapshot.id, 1)
+
+
+def test_current_layout_at_version_one_upgrades_and_preserves_saved_resolution(
+    tmp_path,
+):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    base = apk("base")
+    seed_blob(catalog, base, "base")
+    initial = resolve_candidates((base,))[0]
+    resolution = store.save(initial)
+    with sqlite3.connect(catalog.database_path) as connection:
+        connection.execute("DROP INDEX apk_signatures_by_member")
+        connection.execute("PRAGMA user_version = 1")
+
+    reopened = BuildStore(catalog.database_path)
+    assert reopened.get_snapshot(initial.snapshot.id) == initial.snapshot
+    assert reopened.get_candidate(resolution.id) == initial
+    assert reopened.save(initial) == resolution
+    with sqlite3.connect(catalog.database_path) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_reconcile_archived_split_pins_the_selected_parser_observation(tmp_path):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    first = apk(
+        "split",
+        role="feature",
+        split_name="feature",
+        has_dex=None,
+        parser_name="synthetic manifest parser",
+        parser_version="1",
+    )
+    second = replace(first, has_dex=True, parser_version="2")
+    seed_blob(catalog, first, "split")
+    base = apk("base")
+    seed_blob(catalog, base, "base")
+    revisions = (resolve_candidates((first,))[0], resolve_candidates((second,))[0])
+    for candidate in revisions:
+        store.save(candidate)
+    reopened = BuildStore(catalog.database_path)
+
+    (latest,) = reopened.reconcile((base,))
+    assert second in latest.members
+    (pinned,) = reopened.reconcile(
+        (base,),
+        manifest_observation_ids={first.sha256: first.manifest_observation_id},
+    )
+    assert first in pinned.members
+    assert latest.snapshot == pinned.snapshot
+    assert latest.resolution.id != pinned.resolution.id
+    assert reopened.get_candidate(reopened.save(latest).id) == latest
+    assert reopened.get_candidate(reopened.save(pinned).id) == pinned
+    for candidate in revisions:
+        assert reopened.get_candidate(candidate.resolution.id) == candidate
+
+
+def test_contradictory_signature_result_saved_later_is_blocked_and_pins_both_observations(
+    tmp_path,
+):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    attempt = {
+        "verifier_name": "synthetic verifier",
+        "verifier_version": "1",
+        "provenance_id": "job",
+    }
+    invalid = apk("base", signature=SignatureVerification("invalid", **attempt))
+    verified = replace(invalid, signature=replace(SIGNER, **attempt))
+    seed_blob(catalog, invalid, "base")
+    first = resolve_candidates((invalid,))[0]
+    store.save(first)
+    context = ResolutionContext(expected_member_sha256s=(invalid.sha256,))
+    reopened = BuildStore(catalog.database_path)
+
+    (preview,) = reopened.reconcile((verified,), context)
+    assert preview.resolution.installability == "blocked"
+    assert preview.resolution.conflicts == ("signature",)
+    second = reopened.save(resolve_candidates((verified,), context)[0])
+    assert second == preview.resolution
+    assert {
+        invalid.signature_observation_id,
+        verified.signature_observation_id,
+    } == set(second.signature_conflicts[0].observation_ids)
+    assert reopened.get_candidate(second.id) == preview
+    assert reopened.get_candidate(first.resolution.id) == first
+    feature = apk("feature", role="feature", split_name="feature")
+    seed_blob(catalog, feature, "feature")
+    (assembled,) = reopened.reconcile(
+        (feature,),
+        ResolutionContext(expected_member_sha256s=(verified.sha256, feature.sha256)),
+    )
+    assert assembled.resolution.installability == "blocked"
+    assert assembled.resolution.signature_conflicts == second.signature_conflicts
+    with sqlite3.connect(catalog.database_path) as connection:
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM apk_signature_observations"
+            ).fetchone()[0]
+            == 2
+        )

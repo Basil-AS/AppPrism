@@ -86,17 +86,37 @@ CREATE INDEX IF NOT EXISTS build_resolution_members_by_manifest
 """
 
 
+_SCHEMA_VERSION = 2
+_SIGNATURE_OBSERVATION_INDEX = """
+CREATE INDEX IF NOT EXISTS apk_signatures_by_member
+    ON apk_signature_observations(member_sha256)
+"""
+
+
 def initialize(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with transaction(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
+        if not 0 <= version <= _SCHEMA_VERSION:
             raise ValueError(f"unsupported catalog schema version {version}")
         if version == 0:
             for statement in (SCHEMA + _BUILD_SCHEMA).split(";"):
                 if statement.strip():
                     connection.execute(statement)
-            connection.execute("PRAGMA user_version = 1")
+        elif version == 1:
+            columns = tuple(
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(apk_members)")
+            )
+            if columns != ("sha256",):
+                raise ValueError(
+                    "unsupported pre-release build catalog layout; "
+                    "open this catalog with the revision that created it"
+                )
+
+        if version < _SCHEMA_VERSION:
+            connection.execute(_SIGNATURE_OBSERVATION_INDEX)
+            connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
 
 @contextmanager

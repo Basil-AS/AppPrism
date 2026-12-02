@@ -70,7 +70,7 @@ DependencyStatus = Literal["satisfied", "missing", "unknown", "cyclic"]
 VariantStatus = Literal["selected", "ambiguous", "incompatible"]
 Completeness = Literal["complete", "partial", "conflicting", "unknown"]
 Installability = Literal["installable", "blocked", "unknown"]
-GroupingConflict = Literal["base", "signer", "split", "variant"]
+GroupingConflict = Literal["base", "signature", "signer", "split", "variant"]
 BUILD_RESOLUTION_VERSION = 2
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -169,6 +169,21 @@ class SignatureVerification:
             )
         if self.rotation_lineage and self.state != "valid":
             raise ValueError("rotation lineage requires valid signature verification")
+
+    @property
+    def attempt_key(self) -> tuple[str, str, str] | None:
+        if (
+            self.verifier_name is None
+            or self.verifier_version is None
+            or self.provenance_id is None
+        ):
+            return None
+        return self.verifier_name, self.verifier_version, self.provenance_id
+
+    def observation_id(self, member_sha256: str) -> str:
+        return versioned_id(
+            "apk-signature-observation", 1, (member_sha256, asdict(self))
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,9 +349,7 @@ class APKMember:
 
     @property
     def signature_observation_id(self) -> str:
-        return versioned_id(
-            "apk-signature-observation", 1, (self.sha256, asdict(self.signature))
-        )
+        return self.signature.observation_id(self.sha256)
 
 
 def _origin_sort_key(origin: APKOrigin) -> tuple[str, str]:
@@ -422,6 +435,21 @@ class BuildMemberEvidence:
 
 
 @dataclass(frozen=True, slots=True)
+class SignatureConflict:
+    """Contradictory definitive results tied to an exact member and verifier attempt."""
+
+    member_sha256: str
+    observation_ids: tuple[str, ...]
+
+    def __post_init__(self):
+        validate_sha256(self.member_sha256)
+        ids = _values(self.observation_ids, _text)
+        if len(ids) < 2:
+            raise ValueError("a signature conflict requires at least two observations")
+        object.__setattr__(self, "observation_ids", ids)
+
+
+@dataclass(frozen=True, slots=True)
 class BuildResolution:
     """An immutable versioned record of the selected inputs and their resolution."""
 
@@ -441,8 +469,15 @@ class BuildResolution:
     conflicts: tuple[GroupingConflict, ...]
     competing_member_sha256s: tuple[str, ...]
     member_evidence: tuple[BuildMemberEvidence, ...]
+    signature_conflicts: tuple[SignatureConflict, ...] = ()
     version: int = BUILD_RESOLUTION_VERSION
 
     @property
     def id(self) -> str:
-        return versioned_id("build-resolution", self.version, asdict(self))
+        return versioned_id("build-resolution", self.version, self.payload())
+
+    def payload(self) -> dict:
+        selection = asdict(self)
+        if not self.signature_conflicts:
+            del selection["signature_conflicts"]
+        return selection
