@@ -11,6 +11,14 @@ class BrowserNoticeHook(BuildHookInterface):
         if version == "editable":
             return
 
+        app_package = Path(self.root) / "src" / "appprism"
+        for name in ("worker-runtime.json", "worker-image.tar"):
+            artifact = app_package / name
+            if artifact.is_file():
+                build_data.setdefault("force_include", {})[str(artifact)] = (
+                    f"appprism/{name}"
+                )
+
         bundle = Path(self.root) / "web" / "dist"
         notice = bundle / "THIRD-PARTY-NOTICES.txt"
         if not any(path != notice and path.is_file() for path in bundle.rglob("*")):

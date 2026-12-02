@@ -1,14 +1,19 @@
 import asyncio
 import hashlib
 import io
+import json
 import zipfile
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from appprism import api as api_module
 from appprism.api import UploadBodyLimitMiddleware
 from appprism.cli import create_app
 from appprism.importer import Catalog
+from appprism.worker import analysis_config_sha256
+from appprism.worker_result import OutputFile, StageResult
 
 ORIGIN = "http://127.0.0.1:8765"
 HOST = "127.0.0.1:8765"
@@ -135,6 +140,101 @@ def test_upload_imports_exact_bytes_lists_metadata_and_deduplicates(api):
     assert (
         client.get(f"/api/v1/artifacts/{item['sha256']}", token=token).json()
         == second.json()
+    )
+
+
+@pytest.mark.parametrize("container", ["apk", "apkm"])
+def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
+    api, monkeypatch, container
+):
+    client, token, catalog = api
+    payload = apk_bytes()
+    if container == "apkm":
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("base.apk", payload)
+            archive.writestr("split_config.en.apk", payload + b"split")
+        payload = output.getvalue()
+    imported = client.post_upload(
+        "/api/v1/import", f"sample.{container}", payload, token=token
+    )
+    assert imported.status_code == 201
+    digest = imported.json()["sha256"]
+    summary = catalog.artifact_summary(digest)
+    expected_members = (
+        (digest,)
+        if container == "apk"
+        else tuple(
+            item.sha256
+            for item in catalog.members_for(digest, summary.container_kind)
+            if item.role == "apk_candidate"
+        )
+    )
+    monkeypatch.setattr(
+        api_module,
+        "validated_worker",
+        lambda: SimpleNamespace(image_sha256="1" * 64),
+    )
+
+    def fake_supervise(job, inputs):
+        assert set(inputs) == set(job.member_sha256) == set(expected_members)
+        members = [
+            {
+                "sha256": member,
+                "package_name": None,
+                "version_name": None,
+                "status": "complete",
+                "coverage": {
+                    "dex_files": 0,
+                    "parsed_dex_files": 0,
+                    "methods": 0,
+                    "callsites": 0,
+                    "field_references": 0,
+                    "strings": 0,
+                    "warnings": [],
+                    "limits": {},
+                },
+                "findings": [],
+            }
+            for member in job.member_sha256
+        ]
+        document = {
+            "schema_version": 1,
+            "config_sha256": analysis_config_sha256(),
+            "artifact_sha256": job.member_sha256[0]
+            if len(job.member_sha256) == 1
+            else None,
+            "parser": {"name": "Androguard", "version": "4.1.4"},
+            "knowledge": {"version": "core-v1", "sha256": "2" * 64},
+            "status": "completed",
+            "coverage": {"finding_limit": 5000, "findings_truncated": False},
+            "members": members,
+        }
+        return StageResult(
+            "completed",
+            files=(
+                OutputFile(
+                    "analysis.json",
+                    json.dumps(document, separators=(",", ":")).encode(),
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(api_module, "supervise", fake_supervise)
+    response = asyncio.run(
+        client.request(
+            "POST",
+            f"/api/v1/artifacts/{digest}/analysis",
+            headers={
+                "Host": HOST,
+                "Origin": ORIGIN,
+                "Authorization": f"Bearer {token}",
+            },
+        )
+    )
+    assert response.status_code == 200
+    assert {item["sha256"] for item in response.json()["members"]} == set(
+        expected_members
     )
 
 

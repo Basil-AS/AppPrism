@@ -9,3 +9,5 @@ node_modules/
 web/dist/
 /dist/
 *.egg-info/
+src/appprism/worker-image.tar
+src/appprism/worker-runtime.json

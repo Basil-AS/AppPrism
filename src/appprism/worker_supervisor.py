@@ -199,7 +199,7 @@ def _command(argv: list[str], control: _Control, cap: int) -> bytes:
 
 
 def _image(job: JobManifest) -> str:
-    return f"appprism/worker@sha256:{job.image_sha256}"
+    return f"appprism/worker:sha256-{job.image_sha256}"
 
 
 def _check_staging_path(home: Path, root: Path) -> None:
