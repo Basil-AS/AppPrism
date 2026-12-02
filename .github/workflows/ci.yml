@@ -30,12 +30,12 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install Python dependencies
-        run: uv sync --locked
+        run: uv sync --locked --extra worker
       - name: Lint, format check and test
         run: |
           uv run --locked ruff check .
           uv run --locked ruff format --check .
-          uv run --locked pytest -q
+          uv run --locked --extra worker pytest -q
       - name: Build browser UI
         run: |
           npm --prefix web ci

@@ -1,6 +1,6 @@
 # Analysis pipeline and worker contract
 
-**Status:** target design; no production analyzer is enabled yet. Decisions are based on [static corpus research](../research/privacy-corpus-static.md), [large APK benchmarks](../research/tool-benchmark-large-apks.md) and [worker experiments](../research/parser-isolation-spike.md).
+**Status:** target design with a partial implementation. The alpha enables bounded static analysis through a pinned Colima/VZ worker and returns evidence to the browser. Durable jobs/results, signature extraction, typed DEX hashes/locations, streaming observations and semantic stages below remain planned. See the [current roadmap](../roadmap.md) and [execution cards](../implementation-plan.md) before implementing a stage. The [static corpus research](../research/privacy-corpus-static.md), [large APK benchmarks](../research/tool-benchmark-large-apks.md) and [worker experiments](../research/parser-isolation-spike.md) are historical inputs.
 
 ## Worker and stage contract
 

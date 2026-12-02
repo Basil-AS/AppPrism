@@ -1,4 +1,4 @@
-"""Service-owned Colima/VZ worker boundary. No approved release exists yet.
+"""Service-owned Colima/VZ worker boundary for the packaged alpha runtime.
 
 Call supervise off the request thread, with already opened, trusted local blob
 streams. Job data cannot select runtime executables, paths, flags or an image
@@ -102,6 +102,39 @@ def validated_worker() -> _ValidatedWorker | None:
     """Return the immutable worker pin bundled with this AppPrism build."""
 
     return _VALIDATED
+
+
+@dataclass(frozen=True)
+class WorkerReadiness:
+    available: bool
+    reason: str
+
+
+def worker_readiness() -> WorkerReadiness:
+    """Inspect the pinned runtime without importing inputs or starting a job."""
+
+    if _VALIDATED is not None:
+        from .worker import analysis_config_sha256
+
+        if _VALIDATED.config_sha256 != analysis_config_sha256():
+            return WorkerReadiness(
+                False,
+                "Packaged worker does not match this analysis configuration. "
+                "Rebuild and package the worker from the current source, then "
+                "run appprism setup-worker. For a release, reinstall its complete wheel.",
+            )
+    control = _Control(time.monotonic() + 8, threading.Event())
+    try:
+        _probe_runtime(control)
+    except _Unavailable as exc:
+        return WorkerReadiness(False, str(exc))
+    except TimeoutError:
+        return WorkerReadiness(
+            False,
+            "Worker inspection timed out. Check the appprism-worker Colima profile "
+            "and retry appprism doctor.",
+        )
+    return WorkerReadiness(True, "Pinned analysis worker is ready.")
 
 
 class _Unavailable(Exception):
@@ -226,24 +259,36 @@ def _check_staging_path(home: Path, root: Path) -> None:
 def _probe(job: JobManifest, control: _Control) -> _Runtime:
     pin = _VALIDATED
     if pin is None:
-        raise _Unavailable("no validated Colima/VZ worker release")
+        return _probe_runtime(control)
     if (
-        platform.mac_ver()[0],
-        platform.machine(),
         job.image_sha256,
         job.config_sha256,
         job.tool_name,
         job.tool_version,
     ) != (
-        pin.host_version,
-        "arm64",
         pin.image_sha256,
         pin.config_sha256,
         pin.tool_name,
         pin.tool_version,
     ):
         raise _Unavailable(
-            "host, image, tool or configuration differs from validated release"
+            "image, tool or configuration differs from validated release"
+        )
+    return _probe_runtime(control)
+
+
+def _probe_runtime(control: _Control) -> _Runtime:
+    pin = _VALIDATED
+    if pin is None:
+        raise _Unavailable(
+            "This installation has no packaged analysis worker. Install the macOS "
+            "release wheel, then run appprism setup-worker. A source checkout "
+            "requires a separately built and packaged worker."
+        )
+    if (platform.mac_ver()[0], platform.machine()) != (pin.host_version, "arm64"):
+        raise _Unavailable(
+            f"This worker requires Apple Silicon macOS {pin.host_version}. "
+            "The current host does not match the validated runtime."
         )
 
     root = Path.home() / ".appprism-worker" / "staging"
@@ -256,19 +301,27 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
     )
 
     def read(argv: list[str]) -> str:
-        return _command(argv, probe_control, 64 << 10).decode("utf-8").strip()
+        try:
+            return _command(argv, probe_control, 64 << 10).decode("utf-8").strip()
+        except TimeoutError:
+            raise
+        except (OSError, _CommandError) as exc:
+            raise _Unavailable(
+                f"{Path(argv[0]).name} could not inspect the dedicated worker. "
+                "Run appprism setup-worker, then retry appprism doctor."
+            ) from exc
 
     def metadata(argv: list[str]):
-        return decode_strict_json(_command(argv, probe_control, 64 << 10))
+        return decode_strict_json(read(argv).encode("utf-8"))
 
     try:
         _check_staging_path(Path.home(), root)
-        if (
-            read([*colima, "version"]).splitlines()[0] != "colima version 0.10.3"
-            or read([str(_BIN / "limactl"), "--version"]) != "limactl version 2.3.0"
-            or read([*docker, "--version"]).split(",")[0] != "Docker version 29.10.1"
-        ):
-            raise _Unavailable("runtime versions differ from validation")
+        if read([*colima, "version"]).splitlines()[0] != "colima version 0.10.3":
+            raise _Unavailable("This worker requires Colima 0.10.3.")
+        if read([str(_BIN / "limactl"), "--version"]) != "limactl version 2.3.0":
+            raise _Unavailable("This worker requires Lima 2.3.0.")
+        if read([*docker, "--version"]).split(",")[0] != "Docker version 29.10.1":
+            raise _Unavailable("This worker requires Docker CLI 29.10.1.")
         status = metadata([*colima, "status", "--json"])
         expected = {
             "driver": "macOS Virtualization.Framework",
@@ -350,7 +403,9 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
             )
         ):
             raise _Unavailable("Docker security or quota capability mismatch")
-        (image,) = metadata([*docker, "image", "inspect", _image(job)])
+        (image,) = metadata(
+            [*docker, "image", "inspect", f"appprism/worker:sha256-{pin.image_sha256}"]
+        )
         if (
             image["Id"] != pin.image_id
             or image["Architecture"] != "arm64"
@@ -358,6 +413,13 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
             or image["Config"].get("Volumes")
         ):
             raise _Unavailable("local worker image configuration mismatch")
+    except TimeoutError:
+        raise
+    except FileNotFoundError as exc:
+        raise _Unavailable(
+            "Worker prerequisites or staging directory are missing. "
+            "Run appprism setup-worker, then retry appprism doctor."
+        ) from exc
     except (
         OSError,
         ValueError,

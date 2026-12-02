@@ -1,6 +1,7 @@
 """Launch the AppPrism browser UI on IPv4 loopback."""
 
 import argparse
+import json
 import os
 import platform
 import secrets
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import webbrowser
 from collections.abc import Sequence
+from dataclasses import asdict
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
@@ -27,7 +29,7 @@ from appprism.api import (
 from appprism.api_security import ApiSecurityState, LocalApiSecurityMiddleware
 from appprism.fdroid import FdroidSource
 from appprism.importer import Catalog
-from appprism.worker_supervisor import validated_worker
+from appprism.worker_supervisor import validated_worker, worker_readiness
 
 LOOPBACK = "127.0.0.1"
 
@@ -113,11 +115,41 @@ def _open_browser(url: str) -> bool:
         return False
 
 
+def _doctor(*, json_output: bool = False) -> int:
+    ui_available = (_web_root() / "index.html").is_file()
+    checks = {
+        "browser_ui": {
+            "available": ui_available,
+            "reason": "Compiled browser UI is ready."
+            if ui_available
+            else "Browser UI is missing. In a checkout, run npm --prefix web ci "
+            "and npm --prefix web run build; otherwise reinstall the release wheel.",
+        },
+        "analysis_worker": asdict(worker_readiness()),
+    }
+    available = all(check["available"] for check in checks.values())
+    if json_output:
+        print(
+            json.dumps(
+                {
+                    "status": "ready" if available else "unavailable",
+                    "version": version("appprism"),
+                    "checks": checks,
+                }
+            )
+        )
+    else:
+        for name, check in checks.items():
+            state = "OK" if check["available"] else "UNAVAILABLE"
+            print(f"{name}: {state} — {check['reason']}")
+    return 0 if available else 1
+
+
 def _setup_worker() -> int:
     """Provision the pinned worker image in its dedicated Colima/VZ profile."""
     pin = validated_worker()
     if pin is None:
-        print("This package has no validated analysis worker.", file=sys.stderr)
+        print(worker_readiness().reason, file=sys.stderr)
         return 1
     binary = Path("/opt/homebrew/bin")
     colima = binary / "colima"
@@ -127,9 +159,31 @@ def _setup_worker() -> int:
     root = Path.home() / ".appprism-worker" / "staging"
     endpoint = f"unix://{Path.home() / '.colima' / profile / 'docker.sock'}"
 
-    def run(
-        argv: list[str], *, env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess:
+    def run(argv: list[str]) -> subprocess.CompletedProcess:
+        # Match the supervisor's fixed home and tool locations. User overrides
+        # such as COLIMA_HOME or DOCKER_CONTEXT must not configure another VM.
+        env = {
+            "HOME": str(Path.home()),
+            "PATH": f"{binary}:/usr/bin:/bin",
+            "LC_ALL": "C",
+            "DOCKER_CONFIG": "/var/empty",
+        }
+        # Provisioning may need a proxy to download the guest image. These
+        # network settings cannot redirect the fixed profile or Docker socket.
+        for key in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+            "no_proxy",
+        ):
+            if key in os.environ:
+                env[key] = os.environ[key]
+        if argv[0] == str(limactl):
+            env["LIMA_HOME"] = str(Path.home() / ".colima" / "_lima")
         return subprocess.run(
             argv,
             stdin=subprocess.DEVNULL,
@@ -155,11 +209,20 @@ def _setup_worker() -> int:
             raise RuntimeError(
                 f"the validated worker requires Apple Silicon macOS {pin.host_version}"
             )
+        worker_image = files("appprism").joinpath("worker-image.tar")
+        if not worker_image.is_file():
+            raise RuntimeError(
+                "worker image is missing from this package; install the complete "
+                "release wheel or build and package the source worker first"
+            )
         if not all(path.is_file() for path in (colima, limactl, docker)):
             raise RuntimeError(
                 "install the pinned Colima, Lima and Docker CLI versions first"
             )
-        if output([str(colima), "version"]).splitlines()[0] != "colima version 0.10.3":
+        if (
+            output([str(colima), "version"]).partition("\n")[0]
+            != "colima version 0.10.3"
+        ):
             raise RuntimeError("Colima version 0.10.3 is required")
         if output([str(limactl), "--version"]) != "limactl version 2.3.0":
             raise RuntimeError("Lima version 2.3.0 is required")
@@ -202,9 +265,6 @@ def _setup_worker() -> int:
             )
             if started.returncode != 0:
                 raise RuntimeError("Colima could not start the dedicated VZ profile")
-        worker_image = files("appprism").joinpath("worker-image.tar")
-        if not worker_image.is_file():
-            raise RuntimeError("worker image is missing from this package")
         loaded = run(
             [str(docker), "--host", endpoint, "load", "--input", str(worker_image)]
         )
@@ -224,9 +284,10 @@ def _setup_worker() -> int:
         )
         if inspect.returncode != 0 or inspect.stdout.strip() != pin.image_id:
             raise RuntimeError("loaded worker image does not match the package pin")
-        print(
-            "Pinned AppPrism worker loaded. Start AppPrism and analyze an APK to verify the local runtime."
-        )
+        readiness = worker_readiness()
+        if not readiness.available:
+            raise RuntimeError(readiness.reason)
+        print("Pinned AppPrism worker verified. Run appprism open to analyze an APK.")
         return 0
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"appprism: worker setup failed: {exc}", file=sys.stderr)
@@ -237,9 +298,11 @@ class _BrowserServer(uvicorn.Server):
     def __init__(self, config: uvicorn.Config, browser_url: str) -> None:
         super().__init__(config)
         self._browser_url = browser_url
+        self.browser_failed = False
 
     def _launch_browser(self) -> None:
         if not _open_browser(self._browser_url):
+            self.browser_failed = True
             print(
                 "Could not open the browser; rerun `appprism open` to try again.",
                 file=sys.stderr,
@@ -279,10 +342,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser(
         "setup-worker", help="install the pinned isolated analysis worker"
     )
+    doctor = commands.add_parser(
+        "doctor",
+        help="check browser assets and the isolated worker without parsing APKs",
+    )
+    doctor.add_argument("--json", action="store_true", help="print a JSON diagnostic")
     args = parser.parse_args(argv)
 
     if args.command == "setup-worker":
         return _setup_worker()
+    if args.command == "doctor":
+        return _doctor(json_output=args.json)
 
     open_browser = args.command == "open"
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
@@ -315,7 +385,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             server.run(sockets=[listener])
         except KeyboardInterrupt:
             return 0
-        return 0 if server.started else 1
+        return (
+            0 if server.started and not getattr(server, "browser_failed", False) else 1
+        )
 
 
 if __name__ == "__main__":

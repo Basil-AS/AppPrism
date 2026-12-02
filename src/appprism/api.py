@@ -24,9 +24,9 @@ from appprism.fdroid import FdroidIndex, FdroidSource
 from appprism.importer import Catalog
 from appprism.models import SourceRecord
 from appprism.worker import analysis_config_sha256
-from appprism.worker_manifest import JobManifest, ResourceLimits
+from appprism.worker_manifest import MAX_MEMBERS, JobManifest, ResourceLimits
 from appprism.worker_result import MAX_OUTPUT_BYTES
-from appprism.worker_supervisor import supervise, validated_worker
+from appprism.worker_supervisor import supervise, validated_worker, worker_readiness
 
 MAX_UPLOAD_BYTES = MAX_CONTAINER_BYTES
 MULTIPART_OVERHEAD_BYTES = 1024 * 1024
@@ -117,6 +117,10 @@ def _validate_analysis_document(
             }
             or member["sha256"] not in expected_members
             or member["sha256"] in seen_members
+            or any(
+                member[key] is not None and type(member[key]) is not str
+                for key in ("package_name", "version_name")
+            )
             or member["status"] not in {"complete", "partial"}
             or type(member["coverage"]) is not dict
             or set(member["coverage"])
@@ -148,6 +152,7 @@ def _validate_analysis_document(
                 )
             )
             or type(coverage["warnings"]) is not list
+            or any(type(warning) is not str for warning in coverage["warnings"])
             or type(coverage["limits"]) is not dict
         ):
             raise ValueError("worker coverage result is invalid")
@@ -280,27 +285,45 @@ def create_catalog_router(
             raise HTTPException(status_code=404, detail="Artifact not found")
         return asdict(summary)
 
+    @router.get("/analysis/worker")
+    def analysis_worker_status() -> dict:
+        # A sync route keeps the bounded runtime probe off the event loop.
+        # This checks readiness only; supervise revalidates before every job.
+        return asdict(worker_readiness())
+
     @router.post("/artifacts/{sha256}/analysis")
     async def analyze_artifact(sha256: str) -> dict:
         store = require_catalog()
-        artifact = store.get_artifact(sha256)
-        if artifact is None:
-            raise HTTPException(status_code=404, detail="Artifact not found")
         summary = store.artifact_summary(sha256)
+        if summary is None:
+            raise HTTPException(status_code=404, detail="Artifact not found")
         if summary.container_kind == "apk":
             members = (sha256,)
         else:
             members = tuple(
-                member.sha256
-                for member in store.members_for(sha256, summary.container_kind)
-                if member.role == "apk_candidate"
+                sorted(
+                    {
+                        member.sha256
+                        for member in store.members_for(sha256, summary.container_kind)
+                        if member.role == "apk_candidate"
+                    }
+                )
             )
             if not members:
                 raise HTTPException(status_code=415, detail="No APK members found")
+            if len(members) > MAX_MEMBERS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Analysis supports at most {MAX_MEMBERS} unique APK members",
+                )
         runtime = validated_worker()
         if runtime is None:
             raise HTTPException(
-                status_code=503, detail="Verified analysis worker is unavailable"
+                status_code=503,
+                detail=(
+                    "Analysis worker is not packaged in this installation. "
+                    "Install the release wheel and run appprism setup-worker."
+                ),
             )
         config_digest = analysis_config_sha256()
         job = JobManifest(
@@ -325,16 +348,27 @@ def create_catalog_router(
             ) from exc
         if result.status == "unavailable":
             raise HTTPException(
-                status_code=503, detail="Verified analysis worker is unavailable"
+                status_code=503,
+                detail=f"Analysis worker unavailable: {result.reason or 'runtime validation failed'}",
             )
         if result.status not in {"completed", "partial"}:
             raise HTTPException(
-                status_code=502, detail="Analysis worker did not complete"
+                status_code=502,
+                detail=f"Analysis did not complete: {result.reason or result.status}",
+            )
+        document = next(
+            (item.data for item in result.files if item.name == "analysis.json"),
+            None,
+        )
+        if document is None:
+            raise HTTPException(
+                status_code=504 if result.reason == "wall time limit reached" else 502,
+                detail=(
+                    "Analysis stopped without usable evidence: "
+                    f"{result.reason or 'worker returned no analysis document'}"
+                ),
             )
         try:
-            document = next(
-                item.data for item in result.files if item.name == "analysis.json"
-            )
             payload = _validate_analysis_document(document, members, config_digest)
         except (ValueError, TypeError, KeyError) as exc:
             raise HTTPException(
