@@ -1,25 +1,65 @@
-# AppPrism roadmap
+# AppPrism: roadmap до рабочего продукта
 
-**Status:** analyzer-first target roadmap, replacing the initial broad integration plan. [Architecture](architecture/overview.md), [implementation plan](implementation-plan.md) and [research evidence](research/privacy-corpus-static.md) define the work. Exploratory experiments and unpublished work are not shipped features.
+Актуализировано 3 декабря 2026 года. Проверенная исходная база:
+`develop` — `99931c6`, опубликованный alpha `v0.1.0` — `7615f4f`.
+Подробные задания и команды — в [implementation-plan](implementation-plan.md).
+Правила работы агента — в [AGENTS.md](../AGENTS.md).
 
-| Priority | Deliverable | Exit gate |
+## Что требуется получить
+
+Пользователь открывает локальное приложение, импортирует APK или части одной
+сборки, видит доступность анализатора, запускает анализ, получает проверяемые
+находки и точный объём проверки. Результат переживает перезагрузку страницы и
+сервиса; его можно повторно открыть и выгрузить. Неполные split-комплекты можно
+исследовать, а позднее дополнить без потери истории.
+
+## Фактическое состояние
+
+| Участок | Что есть | Чего пока нет |
 |---|---|---|
-| P0 Reconcile | Inventory current code, pending changes, experiments and dependencies; preserve working acquisition/catalog/KB | Baseline tests and explicit implementation gaps; no duplicate implementation or private data in Git |
-| P1 Build identity + vertical slice | Standalone split batch grouping, signature/member consistency, missing/variant scope; one validated worker, background jobs and end-to-end static result | Authorized synthetic/owned base and split fixture: import, resolve, analyze available members, persist and inspect exact evidence; isolation tests pass on supported hardware |
-| P2 Scalable static and argument-aware detection | Streamed multidex extraction, observation index, local CFG/constants, VPN/proxy/identity/package rules | Labeled positive/negative fixtures, large corpus measurements and explicit member/stage coverage; no silent global call cutoff |
-| P3 Telemetry and privacy semantics | DTO/serializer/event field relations, SDK attribution, config/consent, lifecycle/queue, native and asset inventory, targeted dataflow | Reproducible local relations and controls; schema does not imply transfer, native import does not imply execution |
-| P4 Usable static release | Build-centric UI, batch, corpus search, version/cross-app comparisons, KB-only evaluation, sanitized exports, deletion/backup | Real installation on validated macOS arm64, end-to-end run, partial sets and failures correctly reported, migrations and restore verified |
-| P5 Advanced and dynamic research | Targeted interprocedural/ELF/JNI/AOT/JS, isolated Android scenarios, API/route/network/payload/performance events | Independently validated stage and scenario evidence, synthetic identities, controlled networks, no ungrounded transfer or deanonymization claims |
-| P6 Expansion | More licensed source adapters, KB update pipeline, Linux worker, wider validated corpus and optional automation | Demonstrated value and independent correctness, security and license checks |
+| Запуск и интерфейс | Локальный FastAPI, React, защищённая сессия; в recovery-изменении добавлен `doctor` | Восстановление сессии после reload, простая проверенная установка на других runtime |
+| Импорт | SHA-256-хранилище, APK/APKS/XAPK/APKM, provenance и inventory | Перенос ZIP inventory внутрь worker; полноценный build-oriented UI |
+| Анализ | Androguard 4.1.4 в Colima/VZ; API возвращает находки и coverage | Сохранённые runs, долговечная очередь, история и отмена из UI |
+| Split-модель | `models.py`, `builds.py`, `BuildStore`, immutable snapshots и тесты | Извлечение identity/подписей в worker и подключение модели к API/UI |
+| Evidence | KB 1.0.7, 49 правил; строковые координаты; отдельные типизированные контракты | DEX digest и typed locations в рабочем потоке, анализ аргументов/потоков данных |
+| Источники | F-Droid: проверяемый индекс, версии и загрузка | Google Play, RuStore, AppGallery внутри AppPrism |
+| Проверки и выпуск | Unit/API/UI-module tests, сборка wheel/worker, alpha release | Полный автоматизированный сценарий с собственными валидными APK и свежей установкой |
 
-## Current baseline
+`v0.1.0` действительно опубликован, но это ограниченный alpha. Работающая
+сборка в CI не означает, что весь описанный выше пользовательский путь закончен.
+В recovery-изменении результаты удерживаются при переходах между страницами
+и фильтрами текущей сессии; это ещё не сохранение на диск.
 
-Shipped to develop: local authenticated browser service, private SHA-256 catalog/import and container inventory, F-Droid signed-index search/version/download, core-v1 1.0.7 (49 rules). Still missing production worker, APK signature verification and package/split identity, static analysis/jobs/evidence, comparisons and reports. The research corpora include incomplete multi-APK builds, later arrival of three matching base candidates, first-party telemetry and protected/opaque code; see [first summary](research/privacy-corpus-static.md) and [follow-up](research/privacy-corpus-static-batch2.md). RKS 68 checks/12 categories are a thematic reference, not 68 implemented checks.
+## Последовательность
 
-## Validation and release policy
+| ID | Результат | Зависит от | Состояние / выход |
+|---|---|---|---|
+| R0 | Исправить воспроизведённые startup/UI/API/parser-сбои; показывать причину недоступности | Исходная база | Реализовано в recovery-изменении; список в плане. Аппаратная проверка не выполнена в Linux-среде |
+| R1 | Проверить установленный продукт на собственных APK и поддерживаемом Mac; выпустить recovery alpha | R0 | Следующая задача. Wheel + worker реально запускаются, результат соответствует fixture |
+| R2 | Результаты и сессия переживают reload/restart; минимальная JSON-выгрузка | R0; fixtures R1 по готовности | Анализ → reload → restart → тот же immutable run; hardware gate R1 не блокирует реализацию |
+| R3 | Ограниченная долговечная очередь с cancel/retry | R2 | Закрытие вкладки не теряет работу; прерванные задания имеют конечное состояние |
+| R4 | Подключить identity/signature/split resolution к реальному импорту | R3 | Поздний base образует новый snapshot; несовместимые версии/подписи не сливаются |
+| R5 | Точное покрытие, структурированные evidence и обработка больших APK | R4 | Сохраняются полезные части, причины пропусков и DEX hashes; лимиты не маскируют пустоту |
+| R6 | Проверяемые аргументы VPN/proxy/identifier и простые telemetry relations | R5 | Положительные и отрицательные fixture различаются; unknown не превращается в факт |
+| R7 | Сравнение версий, отчёт, удаление и backup/restore | R5; семантика R6 по готовности | Пользователь получает повторяемое сравнение с учётом scope, extractor и KB |
+| R8 | Подключить Google Play → RuStore → AppGallery через готовые downloader API | R7 | Один законченный adapter за раз; локальный анализ автономен |
 
-Feature PRs target develop; release PRs target main. Review and required CI before merge, signed/versioned release artifacts where available, checksums, license notices/SBOM, build provenance, and explicit unsigned macOS status if notarization is unavailable. Ordinary unit/schema/fixture, lint, docs, UI/build and release checks must not depend on unavailable host virtualization. Separate hardware-dependent worker gates and clean installation validation; fail closed in product when containment is not validated. No private APKs/credentials/traces in Git or public CI.
+R2 и подготовку fixtures R1 допустимо реализовать параллельно при независимых
+изменениях; отсутствие аппаратного доступа не останавливает обычные проверки.
+Приёмка runtime и публикация заявленной поддержки остаются отдельным шагом.
 
-Measure exact pinned tools, versions, input scopes, stage time/RSS/disk/throughput and failure/partial rate. Independent reference parsing and original positive/negative fixtures establish field accuracy. Private authorized corpus measurements are internal unless reviewed for publication; aggregate summary is not a ground-truth benchmark. Retain historical [tool experiments](research/tool-spikes.md), [large-APK measurements](research/tool-benchmark-large-apks.md), [source experiments](research/source-runtime-spikes.md) and [isolation results](research/parser-isolation-spike.md).
+## Границы релизов
 
-Stop enabling a capability if a worker exposes host data, resource/cleanup boundaries fail, a result lacks evidence/coverage, an APK is silently transformed, incompatible splits are merged, rights are unclear, or private input would be published. Partial/unavailable is a valid explicit state, never "clean".
+- **Recovery alpha:** R0 + R1. Исправленные сбои и воспроизводимый запуск;
+  оставшиеся ограничения явно перечислены в release notes.
+- **Первый устойчивый static MVP:** R2–R4. Сохранённые результаты, очередь и
+  обязательная работа с наборами split, включая неполные и поздние части.
+- **Следующие небольшие релизы:** законченные части R5–R8. Не ждать реализации
+  всех исследовательских направлений перед выпуском полезного изменения.
+- Dynamic Android runner, глубокий JNI/native/AOT/JS и большие interprocedural
+  frameworks отложены до устойчивого статического продукта. Их целевые контракты
+  сохранены в [архитектуре](architecture/overview.md).
+
+Для каждого релиза нужны конкретный пользовательский сценарий, CI,
+checksums/лицензии и честная матрица проверенной среды. Аппаратная проверка
+использует собственные fixtures; приватный корпус не публикуется.

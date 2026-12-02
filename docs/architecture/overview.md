@@ -8,7 +8,7 @@ The product answers what was found, in which exact build/member and code locatio
 
 ## Current development state
 
-The development branch contains the local FastAPI service, React/TypeScript browser UI, SQLite metadata/content-addressed storage, bounded artifact import and container inventory, verified F-Droid acquisition, and core knowledge pack 1.0.7 (49 rules). A production APK-aware worker, identity/signature validation, standalone split grouping, evidence persistence, analysis jobs, version comparison and exports are not shipped. The [static corpus research](../research/privacy-corpus-static.md) and [tool benchmarks](../research/tool-benchmark-large-apks.md) are exploratory evidence, not product capabilities.
+The development branch contains the local FastAPI service, React/TypeScript browser UI, SQLite metadata/content-addressed storage, bounded import/container inventory, F-Droid acquisition, core knowledge pack 1.0.7 (49 rules), and static APK analysis through a pinned Colima/VZ worker. The API returns results to the current browser session; durable runs, background jobs, identity/signature extraction, integrated standalone split grouping, version comparison and exports remain unfinished. BuildStore/resolver and typed evidence contracts exist but are not yet wired into that runtime path. The current capability matrix and execution order are maintained in the [roadmap](../roadmap.md) and [implementation plan](../implementation-plan.md). The [static corpus research](../research/privacy-corpus-static.md) and [tool benchmarks](../research/tool-benchmark-large-apks.md) remain exploratory evidence, not shipped capabilities.
 
 ## Target architecture
 
@@ -41,7 +41,7 @@ flowchart TD
 
 The first usable static release must import individual APKs, batches of related standalone splits and supported containers; resolve identity, signer state and available-member scope; analyze all available relevant code/resources/native inventory; persist exact evidence; support bounded batch operations, search, comparisons, KB-only re-evaluation and sanitized export. An incomplete build is analyzable within its available scope and is never represented as a complete or clean application. Support is macOS arm64 first on validated host configurations; an OS version alone does not guarantee virtualization. Linux parity is separate. No silent truncation, mandatory heavyweight full decompilation, opaque aggregate privacy score, cloud processing, paid API, mass APK collection or public corpus redistribution.
 
-The analyzer uses one validated primary extractor. Androguard 4.1.4 is a candidate, not an irrevocable dependency; select alternatives on field-level correctness and measured scale. Android apksigner verifies APK signatures. JADX, Quark, MobSF, FlowDroid and deeper native tools remain independent opt-in capabilities where they provide demonstrated additional evidence. Profiles are presets of dependent stages, not risk levels.
+The alpha uses Androguard 4.1.4; keep it while fixing demonstrated correctness and scale problems. Android apksigner is planned for signature verification but is not integrated yet. JADX, Quark, MobSF, FlowDroid and deeper native tools remain possible later capabilities with independently demonstrated value. Profiles are presets of dependent stages, not risk levels.
 
 ## Local security and privacy
 
