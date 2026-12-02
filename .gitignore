@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+web/dist/
+/dist/
+*.egg-info/
+src/appprism/worker-image.tar
+src/appprism/worker-runtime.json

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "appprism"
+version = "0.1.0"
+description = "Local workspace for reviewing Android application evidence"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+dependencies = [
+    "fastapi>=0.120,<1",
+    "httpx>=0.27,<1",
+    "python-multipart>=0.0.20,<1",
+    "uvicorn>=0.38,<1",
+]
+
+[project.optional-dependencies]
+worker = ["androguard==4.1.4"]
+
+[project.scripts]
+appprism = "appprism.cli:main"
+
+[dependency-groups]
+dev = [
+    "hatchling==1.33.0",
+    "httpx>=0.27,<1",
+    "pytest>=9,<10",
+    "ruff>=0.14,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+dev-mode-dirs = ["src"]
+only-include = ["src/appprism", "web/dist"]
+artifacts = ["/web/dist/**"]
+sources = { "src" = "", "web/dist" = "appprism/web" }
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py313"

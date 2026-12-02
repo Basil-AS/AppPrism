@@ -1,0 +1,151 @@
+name: Build and publish release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  worker-image:
+    name: Build pinned ARM64 analysis worker
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.10"
+          python-version: "3.13"
+      - name: Build and pin the worker image
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --locked --extra worker
+          docker build --platform linux/arm64 --tag appprism/worker:release -f workers/Dockerfile .
+          uv run --locked python scripts/package_worker.py --image-tag appprism/worker:release
+          test -s src/appprism/worker-image.tar
+          test -s src/appprism/worker-runtime.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: appprism-${{ github.ref_name }}-worker
+          path: |
+            src/appprism/worker-image.tar
+            src/appprism/worker-runtime.json
+          compression-level: 0
+          if-no-files-found: error
+
+  build:
+    name: Build macOS release archive
+    runs-on: macos-15
+    needs: worker-image
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        shell: bash
+        env:
+          APPPRISM_TAG_SIGNING_PUBLIC_KEY: ${{ vars.APPPRISM_TAG_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags must use the form vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          if [[ -n "$APPPRISM_TAG_SIGNING_PUBLIC_KEY" ]]; then
+            GNUPGHOME="$(mktemp -d)"
+            export GNUPGHOME
+            trap 'gpgconf --kill gpg-agent' EXIT
+            printf '%s\n' "$APPPRISM_TAG_SIGNING_PUBLIC_KEY" | gpg --batch --import
+            git -c gpg.format=openpgp verify-tag "$GITHUB_REF"
+          else
+            echo "::notice::No release signing key configured. Tag signature verification skipped."
+          fi
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.10"
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: appprism-${{ github.ref_name }}-worker
+          path: src/appprism
+      - name: Test release commit
+        shell: bash
+        run: |
+          uv sync --locked
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked pytest -q
+          uv run --locked python scripts/check_markdown_links.py
+          test "$(uv run --locked appprism --version)" = "AppPrism ${GITHUB_REF_NAME#v}"
+      - name: Build release archive and checksum
+        shell: bash
+        run: |
+          npm --prefix web ci
+          npm --prefix web test
+          npm --prefix web run build
+          uv build --wheel --no-sources
+          unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt
+          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-runtime.json
+          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-image.tar
+          unzip -p dist/*.whl appprism/worker-runtime.json | python -c 'import json,sys; p=json.load(sys.stdin); assert p["schema_version"] == 1 and len(p["image_sha256"]) == 64'
+          git archive --format=tar.gz --prefix=appprism/ --output=dist/source.tar.gz HEAD
+          archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
+          tar -czf "$archive" -C dist ./
+          shasum -a 256 "$archive" > "${archive}.sha256"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: appprism-${{ github.ref_name }}-macos
+          path: |
+            appprism-${{ github.ref_name }}-macos.tar.gz
+            appprism-${{ github.ref_name }}-macos.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified release assets
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag and main ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          commit="$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")"
+          test "$commit" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: appprism-${{ github.ref_name }}-macos
+          path: release-assets
+      - name: Check and publish assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
+          test -f "$archive" && test ! -L "$archive"
+          test -f "${archive}.sha256" && test ! -L "${archive}.sha256"
+          test "$(cat "${archive}.sha256")" = "$(sha256sum "$archive")"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --generate-notes "$archive" "${archive}.sha256"
