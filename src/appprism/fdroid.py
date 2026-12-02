@@ -13,6 +13,8 @@ import sys
 import tempfile
 import zipfile
 import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -348,15 +350,49 @@ class FdroidSource:
     ):
         if index_url != "https://f-droid.org/repo/index-v1.jar":
             raise ValueError("only the official F-Droid index endpoint is supported")
-        self.client = client or httpx.Client(timeout=30, follow_redirects=False)
+        # The offline catalog must be usable even when the optional source's
+        # proxy or TLS configuration cannot initialize an HTTP transport.
+        self.client = client
         self.index_url = index_url
 
+    @contextmanager
+    def _stream(self, method: str, url: str) -> Iterator[Any]:
+        client = self.client
+        owns_client = client is None
+        if owns_client:
+            try:
+                # Preserve the configured proxy policy; never retry directly.
+                client = httpx.Client(timeout=30, follow_redirects=False)
+            except ImportError as exc:
+                raise ArtifactImportError(
+                    "F-Droid proxy transport is unavailable; reinstall AppPrism "
+                    "with its SOCKS dependencies"
+                ) from exc
+            except (ValueError, httpx.InvalidURL) as exc:
+                raise ArtifactImportError(
+                    "F-Droid proxy configuration is invalid; check HTTP_PROXY, "
+                    "HTTPS_PROXY and ALL_PROXY"
+                ) from exc
+            except OSError as exc:
+                raise ArtifactImportError(
+                    "F-Droid TLS configuration is unavailable; check SSL_CERT_FILE "
+                    "and SSL_CERT_DIR"
+                ) from exc
+        try:
+            request = getattr(client, "stream", None)
+            if not callable(request):
+                raise ArtifactImportError(
+                    "F-Droid client must support bounded streaming"
+                )
+            with request(method, url) as response:
+                yield response
+        finally:
+            if owns_client:
+                client.close()
+
     def refresh(self) -> FdroidIndex:
-        request = getattr(self.client, "stream", None)
-        if request is None:
-            raise ArtifactImportError("F-Droid client must support bounded streaming")
         payload = bytearray()
-        with request("GET", self.index_url) as response:
+        with self._stream("GET", self.index_url) as response:
             length = response.headers.get("content-length")
             if length is not None and (
                 not length.isdecimal() or int(length) > _MAX_INDEX_BYTES
@@ -396,15 +432,12 @@ class FdroidSource:
         target_dir = Path(destination).resolve()
         target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         target = target_dir / f"{version.package_name}-{version.version_code}.apk"
-        request = getattr(self.client, "stream", None)
-        if request is None:
-            raise ArtifactImportError("F-Droid client must support bounded streaming")
         temporary = target.with_name(f".{target.name}.part")
         for repository in ("repo", "archive"):
             digest = hashlib.sha256()
             size = 0
             try:
-                with request(
+                with self._stream(
                     "GET", f"https://f-droid.org/{repository}/{version.apk_name}"
                 ) as response:
                     if response.status_code == 404 and repository == "repo":

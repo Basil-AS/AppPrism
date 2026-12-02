@@ -358,6 +358,11 @@ def test_real_cli_reader_stops_owned_fixture_at_deadline_cancel_or_byte_cap(
 
 @pytest.fixture
 def probe_fixture(job, tmp_path, monkeypatch):
+    from appprism import worker as parser_worker
+
+    monkeypatch.setattr(
+        parser_worker, "analysis_config_sha256", lambda: job.config_sha256
+    )
     home = tmp_path
     if sys.platform != "darwin":
         # These synthetic profile tests exercise the daemon contract off macOS.
@@ -482,6 +487,73 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(job, probe_fixt
         not {"run", "create", "start", "rm", "pull", "install"} & set(argv)
         for argv in probe_fixture.args
     )
+
+
+def test_worker_readiness_reuses_read_only_runtime_validation(probe_fixture):
+    assert worker.worker_readiness().available
+    probe_fixture.instance["mounts"].append(
+        {"location": "/private", "mountPoint": "/private"}
+    )
+    result = worker.worker_readiness()
+    assert not result.available
+    assert all(
+        not {"run", "create", "start", "rm", "pull", "install"} & set(argv)
+        for argv in probe_fixture.args
+    )
+
+
+def test_worker_readiness_explains_missing_package_without_running_tools(monkeypatch):
+    monkeypatch.setattr(worker, "_VALIDATED", None)
+    monkeypatch.setattr(
+        worker, "_command", lambda *args: pytest.fail("unavailable worker called CLI")
+    )
+    result = worker.worker_readiness()
+    assert not result.available
+    assert "macOS release wheel" in result.reason
+    assert "appprism setup-worker" in result.reason
+
+
+def test_worker_readiness_rejects_stale_packaged_configuration(
+    probe_fixture, monkeypatch
+):
+    from appprism import worker as parser_worker
+
+    monkeypatch.setattr(parser_worker, "analysis_config_sha256", lambda: "f" * 64)
+    result = worker.worker_readiness()
+    assert not result.available
+    assert "does not match this analysis configuration" in result.reason
+    assert "Rebuild and package" in result.reason
+    assert not probe_fixture.args
+
+
+def test_worker_readiness_explains_unsupported_host(probe_fixture, monkeypatch):
+    monkeypatch.setattr(worker.platform, "mac_ver", lambda: ("different", (), ""))
+    result = worker.worker_readiness()
+    assert not result.available
+    assert "Apple Silicon macOS 15.7.1" in result.reason
+    assert not probe_fixture.args
+
+
+def test_worker_readiness_handles_stopped_runtime_and_timeout(
+    probe_fixture, monkeypatch
+):
+    def stopped(*args):
+        raise worker._CommandError
+
+    monkeypatch.setattr(worker, "_command", stopped)
+    result = worker.worker_readiness()
+    assert not result.available
+    assert "colima" in result.reason
+    assert "appprism setup-worker" in result.reason
+
+    def stalled(argv, control, cap):
+        assert 0 < control.deadline - time.monotonic() <= 8
+        raise TimeoutError
+
+    monkeypatch.setattr(worker, "_command", stalled)
+    result = worker.worker_readiness()
+    assert not result.available
+    assert "timed out" in result.reason
 
 
 def assert_unavailable(job):

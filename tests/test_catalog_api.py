@@ -14,6 +14,7 @@ from appprism.cli import create_app
 from appprism.importer import Catalog
 from appprism.worker import analysis_config_sha256
 from appprism.worker_result import OutputFile, StageResult
+from appprism.worker_supervisor import WorkerReadiness
 
 ORIGIN = "http://127.0.0.1:8765"
 HOST = "127.0.0.1:8765"
@@ -143,9 +144,12 @@ def test_upload_imports_exact_bytes_lists_metadata_and_deduplicates(api):
     )
 
 
-@pytest.mark.parametrize("container", ["apk", "apkm"])
+@pytest.mark.parametrize(
+    ("container", "duplicate_member"),
+    [("apk", False), ("apkm", False), ("apkm", True)],
+)
 def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
-    api, monkeypatch, container
+    api, monkeypatch, container, duplicate_member
 ):
     client, token, catalog = api
     payload = apk_bytes()
@@ -153,7 +157,10 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w") as archive:
             archive.writestr("base.apk", payload)
-            archive.writestr("split_config.en.apk", payload + b"split")
+            archive.writestr(
+                "split_config.en.apk",
+                payload if duplicate_member else payload + b"split",
+            )
         payload = output.getvalue()
     imported = client.post_upload(
         "/api/v1/import", f"sample.{container}", payload, token=token
@@ -165,9 +172,11 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
         (digest,)
         if container == "apk"
         else tuple(
-            item.sha256
-            for item in catalog.members_for(digest, summary.container_kind)
-            if item.role == "apk_candidate"
+            {
+                item.sha256
+                for item in catalog.members_for(digest, summary.container_kind)
+                if item.role == "apk_candidate"
+            }
         )
     )
     monkeypatch.setattr(
@@ -236,6 +245,137 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
     assert {item["sha256"] for item in response.json()["members"]} == set(
         expected_members
     )
+
+
+def test_split_import_lists_artifacts_without_exposing_internal_blobs(api):
+    client, token, catalog = api
+    base = apk_bytes()
+    split = apk_bytes() + b"split"
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("base.apk", base)
+        archive.writestr("split_config.en.apk", split)
+        archive.writestr("base.apk.idsig", b"opaque signature sidecar")
+    imported = client.post_upload(
+        "/api/v1/import", "package.apkm", output.getvalue(), token=token
+    )
+    assert imported.status_code == 201
+    assert catalog.blob_count() == 4
+    assert client.get("/api/v1/apps", token=token).json() == {
+        "items": [imported.json()]
+    }
+    base_digest = hashlib.sha256(base).hexdigest()
+    assert catalog.read_blob(base_digest) == base
+    assert catalog.artifact_summary(base_digest) is None
+    assert (
+        client.get(f"/api/v1/artifacts/{base_digest}", token=token).status_code == 404
+    )
+
+    # Explicitly importing a previously embedded member makes it a library item
+    # without duplicating or losing the original bundle's bytes.
+    separately_imported = client.post_upload(
+        "/api/v1/import", "base.apk", base, token=token
+    )
+    assert separately_imported.status_code == 201
+    assert catalog.blob_count() == 4
+    items = client.get("/api/v1/apps", token=token).json()["items"]
+    assert {item["sha256"] for item in items} == {
+        imported.json()["sha256"],
+        base_digest,
+    }
+    assert all(item["container_kind"] and item["imported_at"] for item in items)
+
+
+def test_worker_readiness_requires_auth_and_reports_concrete_reason(api, monkeypatch):
+    client, token, _ = api
+    probes = []
+
+    def readiness():
+        probes.append(True)
+        return WorkerReadiness(
+            False, "Install the release wheel and run appprism setup-worker"
+        )
+
+    monkeypatch.setattr(api_module, "worker_readiness", readiness)
+    assert client.get("/api/v1/analysis/worker").status_code == 401
+    assert probes == []
+    response = client.get("/api/v1/analysis/worker", token=token)
+    assert response.status_code == 200
+    assert response.json() == {
+        "available": False,
+        "reason": "Install the release wheel and run appprism setup-worker",
+    }
+    assert probes == [True]
+
+
+@pytest.mark.parametrize(
+    ("result", "status_code", "reason"),
+    [
+        (
+            StageResult("partial", "wall time limit reached"),
+            504,
+            "wall time limit reached",
+        ),
+        (
+            StageResult("partial", "worker memory limit reached"),
+            502,
+            "worker memory limit reached",
+        ),
+        (
+            StageResult("partial", "worker output limit reached"),
+            502,
+            "worker output limit reached",
+        ),
+        (StageResult("completed"), 502, "worker returned no analysis document"),
+        (StageResult("failed", "invalid worker result"), 502, "invalid worker result"),
+        (
+            StageResult("unavailable", "Docker CLI version mismatch"),
+            503,
+            "Docker CLI version mismatch",
+        ),
+    ],
+)
+def test_analysis_failures_return_useful_errors_instead_of_crashing(
+    api, monkeypatch, result, status_code, reason
+):
+    client, token, _ = api
+    digest = client.post_upload(
+        "/api/v1/import", "sample.apk", apk_bytes(), token=token
+    ).json()["sha256"]
+    monkeypatch.setattr(
+        api_module, "validated_worker", lambda: SimpleNamespace(image_sha256="1" * 64)
+    )
+    monkeypatch.setattr(api_module, "supervise", lambda job, inputs: result)
+    response = asyncio.run(
+        client.request(
+            "POST",
+            f"/api/v1/artifacts/{digest}/analysis",
+            headers={
+                "Host": HOST,
+                "Origin": ORIGIN,
+                "Authorization": f"Bearer {token}",
+            },
+        )
+    )
+    assert response.status_code == status_code
+    assert reason in response.json()["detail"]
+
+
+@pytest.mark.parametrize("digest", ["not-a-digest", "f" * 64])
+def test_analysis_of_unknown_artifact_returns_not_found(api, digest):
+    client, token, _ = api
+    response = asyncio.run(
+        client.request(
+            "POST",
+            f"/api/v1/artifacts/{digest}/analysis",
+            headers={
+                "Host": HOST,
+                "Origin": ORIGIN,
+                "Authorization": f"Bearer {token}",
+            },
+        )
+    )
+    assert response.status_code == 404
 
 
 def test_bad_archive_and_unsafe_filename_are_rejected(api):

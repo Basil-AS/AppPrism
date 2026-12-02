@@ -155,6 +155,14 @@ h1 { margin: 12px 0 7px; color: #22243a; font-size: clamp(26px, 3.2vw, 34px); fo
 .finding code, .finding pre { display: block; overflow-wrap: anywhere; white-space: pre-wrap; color: #48516a; font-size: 11px; }
 .finding small { display: block; margin-top: 6px; color: #747d91; font-size: 10px; }
 .analysis-error { margin: 0 16px 12px 58px; color: #a33b46; font-size: 12px; }
+.worker-readiness { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; padding: 15px; border: 1px solid #e6e8f0; border-radius: 9px; background: #fff; }
+.worker-readiness > svg { margin-top: 2px; color: #aa4051; }
+.worker-readiness.available > svg { color: #307d67; }
+.worker-readiness > div { flex: 1; min-width: 0; }
+.worker-readiness strong { color: #35394e; font-size: 13px; }
+.worker-readiness p { margin: 4px 0 0; color: #666d81; font-size: 12px; overflow-wrap: anywhere; }
+.worker-readiness code { color: #4d4477; }
+.member-digest { display: block; color: #747d91; font-size: 11px; overflow-wrap: anywhere; }
 .note-status { padding: 4px 7px; border: 1px solid #e1def6; border-radius: 5px; color: #666d81; font-size: 8px; font-weight: 720; letter-spacing: .5px; white-space: nowrap; }
 .page-footer { display: flex; justify-content: space-between; gap: 10px; padding: 22px 1px 0; color: #666d81; font-size: 8px; font-weight: 680; letter-spacing: .65px; }
 .page-footer span:last-child { display: flex; align-items: center; gap: 5px; font-weight: 500; letter-spacing: 0; }

@@ -10,6 +10,7 @@ import {
   validateArtifactFile,
 } from "./catalog";
 import { downloadFdroidVersion, loadFdroidVersions, searchFdroid, type FdroidApp, type FdroidVersion } from "./sources";
+import { analyzeArtifact, loadWorkerReadiness, type AnalysisRun, type WorkerReadiness } from "./analysis";
 
 type SessionStatus = "starting" | "ready" | "unavailable";
 
@@ -37,6 +38,11 @@ export function App({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [activePage, setActivePage] = useState<"library" | "sources">("library");
+  const [worker, setWorker] = useState<WorkerReadiness>();
+  const [checkingWorker, setCheckingWorker] = useState(false);
+  const [workerCheck, setWorkerCheck] = useState(0);
+  const [analyses, setAnalyses] = useState<Record<string, AnalysisRun>>({});
+  const analysisInFlight = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -95,6 +101,19 @@ export function App({
     };
   }, [api, sessionStatus]);
 
+  useEffect(() => {
+    if (sessionStatus !== "ready" || !api) return;
+    let active = true;
+    setCheckingWorker(true);
+    void loadWorkerReadiness(api)
+      .then((status) => { if (active) setWorker(status); })
+      .catch((cause: unknown) => {
+        if (active) setWorker({ available: false, reason: cause instanceof Error ? cause.message : "Could not check the analysis worker" });
+      })
+      .finally(() => { if (active) setCheckingWorker(false); });
+    return () => { active = false; };
+  }, [api, sessionStatus, workerCheck]);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return artifacts;
@@ -106,6 +125,24 @@ export function App({
   }, [artifacts, search]);
 
   const totalBytes = artifacts.reduce((sum, item) => sum + item.size, 0);
+  const analysisRunning = Object.values(analyses).some((run) => run.running);
+
+  async function runAnalysis(artifact: ArtifactSummary) {
+    if (!api || !worker?.available || analysisInFlight.current) return;
+    analysisInFlight.current = true;
+    setAnalyses((current) => ({ ...current, [artifact.sha256]: { running: true } }));
+    try {
+      const document = await analyzeArtifact(api, artifact.sha256);
+      setAnalyses((current) => ({ ...current, [artifact.sha256]: { running: false, document } }));
+    } catch (cause) {
+      setAnalyses((current) => ({ ...current, [artifact.sha256]: {
+        running: false,
+        error: cause instanceof Error ? cause.message : "Analysis failed",
+      } }));
+    } finally {
+      analysisInFlight.current = false;
+    }
+  }
 
   function addFiles(files: FileList | File[]) {
     const incoming = Array.from(files);
@@ -194,6 +231,10 @@ export function App({
           </div>
         </header>
 
+        {sessionStatus === "unavailable" && <div className="alert alert-error" role="alert">
+          <Icon name="alert" /><span>The local browser session is unavailable. Stop the service and run <code>appprism open</code> again. Reloading this page cannot restore the one-time session.</span>
+        </div>}
+
         {activePage === "library" ? <section className="content">
           <div className="page-heading">
             <div>
@@ -211,6 +252,15 @@ export function App({
             <Stat label="LOCAL ARCHIVE" value={formatBytes(totalBytes)} icon="database" detail="Content-addressed storage" tone="blue" />
             <Stat label="FILE TYPES" value={String(new Set(artifacts.map((item) => item.container_kind)).size).padStart(2, "0")} icon="layers" detail="Formats in your archive" tone="teal" />
           </div>
+
+          <section className={`worker-readiness ${worker?.available ? "available" : "unavailable"}`} aria-label="Analysis worker" aria-live="polite">
+            <Icon name={worker?.available ? "check" : "alert"} />
+            <div><strong>{checkingWorker ? "Checking analysis worker…" : worker?.available ? "Analysis worker ready" : "Analysis worker unavailable"}</strong>
+              <p>{checkingWorker ? "Checking the local runtime and pinned image." : worker?.reason || "A local session is required to check the worker."}</p>
+              {!checkingWorker && worker && !worker.available && <p>Run <code>appprism doctor</code> in the terminal for diagnostics, then check again.</p>}
+            </div>
+            <button type="button" className="button button-quiet" disabled={sessionStatus !== "ready" || checkingWorker || analysisRunning} onClick={() => setWorkerCheck((value) => value + 1)}>Check again</button>
+          </section>
 
           <section className="library-panel" aria-labelledby="artifacts-heading">
             <div className="panel-heading">
@@ -230,12 +280,12 @@ export function App({
               <div className="no-results"><Icon name="search" /><strong>No matching artifacts</strong><span>Try a different hash or file type.</span></div>
             ) : (
               <div className="artifact-list">
-                {filtered.map((artifact) => <ArtifactRow key={artifact.sha256} artifact={artifact} api={api} />)}
+                {filtered.map((artifact) => <ArtifactRow key={artifact.sha256} artifact={artifact} run={analyses[artifact.sha256]} canAnalyze={Boolean(worker?.available && !checkingWorker && !analysisRunning && sessionStatus === "ready")} onAnalyze={() => void runAnalysis(artifact)} />)}
               </div>
             )}
           </section>
 
-          <div className="analysis-note"><span className="analysis-note-icon"><Icon name="spark" /></span><p><strong>Static analysis runs in an isolated worker.</strong> Select Analyze on an APK to inspect evidence and coverage.</p><span className="note-status">LOCAL ANALYSIS</span></div>
+          <div className="analysis-note"><span className="analysis-note-icon"><Icon name="spark" /></span><p><strong>{analysisRunning ? "Analysis is running." : "Analyze an APK or all APK members in a container."}</strong> Results stay available while you switch views or filter this library. This alpha does not save analysis results after closing or reloading the page.</p></div>
           <footer className="page-footer"><span>APPPRISM · LOCAL AND OPEN SOURCE</span><span><Icon name="shield" /> Your files remain yours</span></footer>
         </section> : <SourcesView api={api} onImported={(items, label) => {
           setArtifacts((current) => {
@@ -378,23 +428,36 @@ function Stat({ label, value, icon, detail, tone }: { label: string; value: stri
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div><span className={`stat-accent ${tone}`} /></article>;
 }
 
-function ArtifactRow({ artifact, api }: { artifact: ArtifactSummary; api?: ApiClient }) {
-  const [analysis, setAnalysis] = useState<any>();
-  const [analysisError, setAnalysisError] = useState<string>();
-  const [analyzing, setAnalyzing] = useState(false);
-  async function analyze() {
-    if (!api) return;
-    setAnalyzing(true); setAnalysisError(undefined);
-    try {
-      const response = await api.request(`/api/v1/artifacts/${artifact.sha256}/analysis`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.detail || "Analysis failed");
-      setAnalysis(data);
-    } catch (cause) { setAnalysisError(cause instanceof Error ? cause.message : "Analysis failed"); }
-    finally { setAnalyzing(false); }
-  }
+function ArtifactRow({ artifact, run, canAnalyze, onAnalyze }: {
+  artifact: ArtifactSummary;
+  run?: AnalysisRun;
+  canAnalyze: boolean;
+  onAnalyze(): void;
+}) {
+  const analysis = run?.document;
   const shortHash = `${artifact.sha256.slice(0, 12)}…${artifact.sha256.slice(-8)}`;
-  return <><article className="artifact-row"><span className="artifact-icon"><Icon name={artifact.container_kind.includes("apks") ? "layers" : "android"} /></span><div className="artifact-main"><div className="artifact-title"><strong>{artifact.container_kind === "apk" ? "Android package" : "Android package set"}</strong><span className="file-badge">{containers[artifact.container_kind]}</span></div><code title={artifact.sha256}>{shortHash}</code></div><div className="artifact-size"><strong>{formatBytes(artifact.size)}</strong><small>Stored bytes</small></div><div className="artifact-imported"><strong>{formatDate(artifact.imported_at)}</strong><small>{artifact.provenance_count} import {artifact.provenance_count === 1 ? "record" : "records"}</small></div>{artifact.container_kind === "apk" ? <button className="button button-primary" disabled={analyzing || !api} onClick={() => void analyze()}>{analyzing ? "Analyzing…" : "Analyze"}</button> : <span className="stored-badge"><i /> Stored</span>}</article>{analysisError && <p className="analysis-error">{analysisError}</p>}{analysis && <section className="analysis-results"><h3>Analysis · {analysis.status}</h3>{analysis.members.map((member: any) => <div key={member.sha256}><p>{member.package_name || "Package identity unavailable"} · {member.coverage.callsites} call sites · {member.coverage.parsed_dex_files}/{member.coverage.dex_files} DEX parsed</p>{member.coverage.warnings.map((warning: string) => <p key={warning} className="analysis-warning">{warning}</p>)}{member.findings.map((finding: any, i: number) => <article className="finding" key={`${finding.rule_id}:${i}`}><strong>{finding.category_id} · {finding.rule_id}</strong><p>{finding.claim}</p><code>{finding.observed_value}</code><small>{finding.evidence_tier} · {finding.confidence}</small><pre>{finding.location}</pre><small>{finding.limitations}</small></article>)}</div>)}</section>}</>;
+  return <>
+    <article className="artifact-row" aria-busy={run?.running || false}>
+      <span className="artifact-icon"><Icon name={artifact.container_kind === "apk" ? "android" : "layers"} /></span>
+      <div className="artifact-main"><div className="artifact-title"><strong>{artifact.container_kind === "apk" ? "Android package" : "Android package set"}</strong><span className="file-badge">{containers[artifact.container_kind]}</span></div><code title={artifact.sha256}>{shortHash}</code></div>
+      <div className="artifact-size"><strong>{formatBytes(artifact.size)}</strong><small>Stored bytes</small></div>
+      <div className="artifact-imported"><strong>{formatDate(artifact.imported_at)}</strong><small>{artifact.provenance_count} import {artifact.provenance_count === 1 ? "record" : "records"}</small></div>
+      <button className="button button-primary" disabled={!canAnalyze || run?.running} onClick={onAnalyze}>{run?.running ? "Analyzing…" : "Analyze"}</button>
+    </article>
+    {run?.error && <p className="analysis-error" role="alert">{run.error}</p>}
+    {analysis && <section className="analysis-results" aria-label="Analysis results">
+      <h3>Analysis · {analysis.status}</h3>
+      {artifact.container_kind !== "apk" && <p className="analysis-warning">Each unique APK member was analyzed separately. Package signatures, split compatibility and installability have not been verified.</p>}
+      {analysis.coverage.findings_truncated && <p className="analysis-warning">The result reached the limit of {analysis.coverage.finding_limit} findings. Coverage is partial.</p>}
+      {analysis.members.map((member) => <div key={member.sha256}>
+        <p>{member.package_name || "Package identity unavailable"} · {member.status} · {member.coverage.callsites} call sites · {member.coverage.parsed_dex_files}/{member.coverage.dex_files} DEX parsed</p>
+        <code className="member-digest">{member.sha256}</code>
+        {member.coverage.warnings.map((warning, index) => <p key={index} className="analysis-warning">{warning}</p>)}
+        {member.findings.length === 0 && <p>No matching static findings in the scanned scope. This does not establish that the application is safe or free of tracking.</p>}
+        {member.findings.map((finding, i) => <article className="finding" key={`${finding.rule_id}:${i}`}><strong>{finding.category_id} · {finding.rule_id}</strong><p>{finding.claim}</p><code>{finding.observed_value}</code><small>{finding.evidence_tier} · {finding.confidence}</small><pre>{finding.location}</pre><small>{finding.limitations}</small></article>)}
+      </div>)}
+    </section>}
+  </>;
 }
 
 function formatBytes(bytes: number) {

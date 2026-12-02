@@ -31,6 +31,7 @@ def analysis_config_sha256() -> str:
     config = {
         "schema_version": 1,
         "tool": {"name": "Androguard", "version": "4.1.4"},
+        "adapter_revision": 2,
         "knowledge_sha256": pack.canonical_sha256,
         "limits": asdict(ANALYZER_LIMITS),
         "max_findings": _MAX_FINDINGS,

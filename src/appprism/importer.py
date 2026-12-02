@@ -423,7 +423,9 @@ class Catalog:
                      WHERE p.blob_sha256 = b.sha256) AS imported_at,
                     (SELECT COUNT(*) FROM provenance_events p
                      WHERE p.blob_sha256 = b.sha256) AS provenance_count
-               FROM blobs b WHERE b.sha256 = ?""",
+               FROM blobs b WHERE b.sha256 = ?
+                 AND EXISTS (SELECT 1 FROM provenance_events p
+                             WHERE p.blob_sha256 = b.sha256)""",
             (digest,),
         )
         return ArtifactSummary(**dict(rows[0])) if rows else None
@@ -440,6 +442,8 @@ class Catalog:
                     (SELECT COUNT(*) FROM provenance_events p
                      WHERE p.blob_sha256 = b.sha256) AS provenance_count
                FROM blobs b
+               WHERE EXISTS (SELECT 1 FROM provenance_events p
+                             WHERE p.blob_sha256 = b.sha256)
                ORDER BY imported_at DESC, b.sha256""",
         )
         return tuple(ArtifactSummary(**dict(row)) for row in rows)

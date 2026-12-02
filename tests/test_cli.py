@@ -7,11 +7,15 @@ import sys
 import time
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 import pytest
+
+from appprism import cli
+from appprism.worker_supervisor import WorkerReadiness
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "localhost"])
@@ -186,11 +190,126 @@ raise SystemExit(main(["open"]))
         env={**os.environ, "APPPRISM_DATA_DIR": os.fspath(tmp_path / "appprism-data")},
     )
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     secret = urlsplit(opened_url.read_text(encoding="utf-8")).fragment
     assert len(secret) == 43
     assert secret not in result.stderr
     assert "rerun `appprism open`" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "ui_ready,worker_ready", [(True, True), (False, True), (True, False)]
+)
+def test_doctor_reports_readiness_and_fails_for_missing_prerequisites(
+    monkeypatch, tmp_path, capsys, ui_ready, worker_ready
+):
+    if ui_ready:
+        (tmp_path / "index.html").write_text("<html></html>")
+    monkeypatch.setattr(cli, "_web_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        cli,
+        "worker_readiness",
+        lambda: WorkerReadiness(worker_ready, "fixture worker diagnostic"),
+    )
+    monkeypatch.setattr(
+        cli.socket, "socket", lambda *a, **k: pytest.fail("opened port")
+    )
+    code = cli.main(["doctor", "--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert code == (0 if ui_ready and worker_ready else 1)
+    assert report["status"] == ("ready" if code == 0 else "unavailable")
+    assert report["checks"]["browser_ui"]["available"] is ui_ready
+    assert report["checks"]["analysis_worker"] == {
+        "available": worker_ready,
+        "reason": "fixture worker diagnostic",
+    }
+    if not ui_ready:
+        assert "npm --prefix web run build" in report["checks"]["browser_ui"]["reason"]
+
+
+@pytest.fixture
+def setup_environment(monkeypatch, tmp_path):
+    pin = SimpleNamespace(
+        host_version="27.2.1", image_sha256="e" * 64, image_id="sha256:" + "e" * 64
+    )
+    monkeypatch.setattr(cli, "validated_worker", lambda: pin)
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.os, "uname", lambda: SimpleNamespace(machine="arm64"))
+    monkeypatch.setattr(cli.platform, "mac_ver", lambda: ("27.2.1", (), ""))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli, "files", lambda package: tmp_path)
+    (tmp_path / "worker-image.tar").write_bytes(b"owned fixture, not an image")
+    original_is_file = Path.is_file
+    monkeypatch.setattr(
+        Path,
+        "is_file",
+        lambda path: path.parent == Path("/opt/homebrew/bin") or original_is_file(path),
+    )
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        if argv[-1] == "version":
+            stdout = "colima version 0.10.3\n"
+        elif argv[-1] == "--version":
+            stdout = (
+                "limactl version 2.3.0\n"
+                if argv[0].endswith("limactl")
+                else "Docker version 29.10.1, build fixture\n"
+            )
+        elif "inspect" in argv:
+            stdout = pin.image_id + "\n"
+        else:
+            stdout = ""
+        return subprocess.CompletedProcess(argv, 0, stdout, "")
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    return calls
+
+
+def test_setup_checks_packaged_image_before_provisioning(
+    setup_environment, tmp_path, capsys
+):
+    (tmp_path / "worker-image.tar").unlink()
+    assert cli.main(["setup-worker"]) == 1
+    assert "worker image is missing" in capsys.readouterr().err
+    assert not setup_environment
+    assert not (tmp_path / ".appprism-worker").exists()
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_setup_verifies_runtime_and_ignores_environment_overrides(
+    setup_environment, monkeypatch, tmp_path, capsys, ready
+):
+    monkeypatch.setenv("COLIMA_HOME", "/unrelated-colima")
+    monkeypatch.setenv("LIMA_HOME", "/unrelated-lima")
+    monkeypatch.setenv("DOCKER_CONTEXT", "unrelated-context")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.invalid:8080")
+    checks = []
+
+    def readiness():
+        checks.append(True)
+        return WorkerReadiness(ready, "unexpected VM shares")
+
+    monkeypatch.setattr(cli, "worker_readiness", readiness)
+    assert cli.main(["setup-worker"]) == (0 if ready else 1)
+    assert checks == [True]
+    output = capsys.readouterr()
+    if ready:
+        assert "worker verified" in output.out
+    else:
+        assert "unexpected VM shares" in output.err
+        assert not output.out
+    for argv, kwargs in setup_environment:
+        assert kwargs["env"]["HOME"] == str(tmp_path)
+        assert "COLIMA_HOME" not in kwargs["env"]
+        assert "DOCKER_CONTEXT" not in kwargs["env"]
+        assert kwargs["env"]["DOCKER_CONFIG"] == "/var/empty"
+        assert kwargs["env"]["HTTPS_PROXY"] == "http://proxy.example.invalid:8080"
+        if argv[0].endswith("limactl"):
+            assert kwargs["env"]["LIMA_HOME"] == str(tmp_path / ".colima" / "_lima")
+        else:
+            assert "LIMA_HOME" not in kwargs["env"]
 
 
 def _wait_for_browser_url(path: Path, service: subprocess.Popen[str]) -> str:
