@@ -146,6 +146,15 @@ h1 { margin: 12px 0 7px; color: #22243a; font-size: clamp(26px, 3.2vw, 34px); fo
 .analysis-note-icon svg { width: 15px; height: 15px; }
 .analysis-note p { flex: 1; margin: 0; color: #666d81; font-size: 10px; line-height: 1.6; }
 .analysis-note p strong { color: #57516d; font-weight: 650; }
+.analysis-results { margin: 0 16px 16px 58px; padding: 18px; border: 1px solid #e6e8f0; border-radius: 10px; background: #fbfcff; }
+.analysis-results h3 { margin: 0 0 12px; font-size: 15px; }
+.analysis-results > div > p, .analysis-warning { color: #656d80; font-size: 12px; }
+.finding { padding: 12px 0; border-top: 1px solid #e7e9ef; }
+.finding strong { font-size: 12px; }
+.finding p { color: #4e566a; font-size: 13px; }
+.finding code, .finding pre { display: block; overflow-wrap: anywhere; white-space: pre-wrap; color: #48516a; font-size: 11px; }
+.finding small { display: block; margin-top: 6px; color: #747d91; font-size: 10px; }
+.analysis-error { margin: 0 16px 12px 58px; color: #a33b46; font-size: 12px; }
 .note-status { padding: 4px 7px; border: 1px solid #e1def6; border-radius: 5px; color: #666d81; font-size: 8px; font-weight: 720; letter-spacing: .5px; white-space: nowrap; }
 .page-footer { display: flex; justify-content: space-between; gap: 10px; padding: 22px 1px 0; color: #666d81; font-size: 8px; font-weight: 680; letter-spacing: .65px; }
 .page-footer span:last-child { display: flex; align-items: center; gap: 5px; font-weight: 500; letter-spacing: 0; }

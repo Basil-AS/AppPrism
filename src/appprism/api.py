@@ -1,11 +1,15 @@
 """Authenticated local catalog routes for private artifact import."""
 
+import asyncio
+import json
 import os
 import tempfile
 import time
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -19,12 +23,161 @@ from appprism.errors import ArtifactImportError
 from appprism.fdroid import FdroidIndex, FdroidSource
 from appprism.importer import Catalog
 from appprism.models import SourceRecord
+from appprism.worker import analysis_config_sha256
+from appprism.worker_manifest import JobManifest, ResourceLimits
+from appprism.worker_result import MAX_OUTPUT_BYTES
+from appprism.worker_supervisor import supervise, validated_worker
 
 MAX_UPLOAD_BYTES = MAX_CONTAINER_BYTES
 MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
 ALLOWED_SUFFIXES = {".apk", ".apks", ".xapk", ".apkm"}
 FDROID_INDEX_TTL_SECONDS = 12 * 60 * 60
+ANALYSIS_LIMITS = ResourceLimits(
+    cpu_capacity_millicores=2000,
+    memory_bytes=2 << 30,
+    max_processes=128,
+    wall_time_seconds=240,
+    guest_storage_bytes=128 << 20,
+    output_bytes=MAX_OUTPUT_BYTES,
+)
+
+
+def _validate_analysis_document(
+    data: bytes, member_digests: tuple[str, ...], config_sha256: str
+) -> dict:
+    if len(data) > MAX_OUTPUT_BYTES // 2:
+        raise ValueError("analysis document exceeds its result budget")
+    try:
+        payload = json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("worker analysis document is invalid") from exc
+    expected_fields = {
+        "schema_version",
+        "config_sha256",
+        "artifact_sha256",
+        "parser",
+        "knowledge",
+        "status",
+        "coverage",
+        "members",
+    }
+    if (
+        type(payload) is not dict
+        or set(payload) != expected_fields
+        or type(payload["schema_version"]) is not int
+        or payload["schema_version"] != 1
+        or payload["config_sha256"] != config_sha256
+        or payload["status"] not in {"completed", "partial"}
+        or payload["artifact_sha256"]
+        != (member_digests[0] if len(member_digests) == 1 else None)
+        or type(payload["parser"]) is not dict
+        or payload["parser"] != {"name": "Androguard", "version": "4.1.4"}
+        or type(payload["knowledge"]) is not dict
+        or set(payload["knowledge"]) != {"version", "sha256"}
+        or type(payload["knowledge"]["version"]) is not str
+        or type(payload["knowledge"]["sha256"]) is not str
+        or type(payload["coverage"]) is not dict
+        or set(payload["coverage"]) != {"finding_limit", "findings_truncated"}
+        or type(payload["coverage"]["finding_limit"]) is not int
+        or type(payload["coverage"]["findings_truncated"]) is not bool
+        or type(payload["members"]) is not list
+        or len(payload["members"]) != len(member_digests)
+    ):
+        raise ValueError("worker analysis document does not match the job")
+
+    expected_members = set(member_digests)
+    seen_members = set()
+    finding_fields = {
+        "rule_id",
+        "category_id",
+        "claim",
+        "observed_value",
+        "evidence_tier",
+        "confidence",
+        "status",
+        "version_status",
+        "source_ids",
+        "data_categories",
+        "location",
+        "android_api_min",
+        "limitations",
+    }
+    for member in payload["members"]:
+        if (
+            type(member) is not dict
+            or set(member)
+            != {
+                "sha256",
+                "package_name",
+                "version_name",
+                "status",
+                "coverage",
+                "findings",
+            }
+            or member["sha256"] not in expected_members
+            or member["sha256"] in seen_members
+            or member["status"] not in {"complete", "partial"}
+            or type(member["coverage"]) is not dict
+            or set(member["coverage"])
+            != {
+                "dex_files",
+                "parsed_dex_files",
+                "methods",
+                "callsites",
+                "field_references",
+                "strings",
+                "warnings",
+                "limits",
+            }
+            or type(member["findings"]) is not list
+        ):
+            raise ValueError("worker member result is invalid")
+        seen_members.add(member["sha256"])
+        coverage = member["coverage"]
+        if (
+            any(
+                type(coverage[key]) is not int or coverage[key] < 0
+                for key in (
+                    "dex_files",
+                    "parsed_dex_files",
+                    "methods",
+                    "callsites",
+                    "field_references",
+                    "strings",
+                )
+            )
+            or type(coverage["warnings"]) is not list
+            or type(coverage["limits"]) is not dict
+        ):
+            raise ValueError("worker coverage result is invalid")
+        for finding in member["findings"]:
+            if (
+                type(finding) is not dict
+                or set(finding) != finding_fields
+                or not all(
+                    type(finding[key]) is str and finding[key]
+                    for key in (
+                        "rule_id",
+                        "category_id",
+                        "claim",
+                        "observed_value",
+                        "evidence_tier",
+                        "confidence",
+                        "status",
+                        "version_status",
+                        "location",
+                        "limitations",
+                    )
+                )
+                or not finding["location"].startswith(member["sha256"] + "!")
+                or type(finding["source_ids"]) is not list
+                or type(finding["data_categories"]) is not list
+            ):
+                raise ValueError("worker finding is invalid")
+    if seen_members != expected_members:
+        raise ValueError("worker member set is incomplete")
+    return payload
 
 
 class FdroidIndexCache:
@@ -126,6 +279,68 @@ def create_catalog_router(
         if summary is None:
             raise HTTPException(status_code=404, detail="Artifact not found")
         return asdict(summary)
+
+    @router.post("/artifacts/{sha256}/analysis")
+    async def analyze_artifact(sha256: str) -> dict:
+        store = require_catalog()
+        artifact = store.get_artifact(sha256)
+        if artifact is None:
+            raise HTTPException(status_code=404, detail="Artifact not found")
+        summary = store.artifact_summary(sha256)
+        if summary.container_kind == "apk":
+            members = (sha256,)
+        else:
+            members = tuple(
+                member.sha256
+                for member in store.members_for(sha256, summary.container_kind)
+                if member.role == "apk_candidate"
+            )
+            if not members:
+                raise HTTPException(status_code=415, detail="No APK members found")
+        runtime = validated_worker()
+        if runtime is None:
+            raise HTTPException(
+                status_code=503, detail="Verified analysis worker is unavailable"
+            )
+        config_digest = analysis_config_sha256()
+        job = JobManifest(
+            job_id=uuid4(),
+            member_sha256=members,
+            config_sha256=config_digest,
+            image_sha256=runtime.image_sha256,
+            tool_name="androguard",
+            tool_version="4.1.4",
+            limits=ANALYSIS_LIMITS,
+        )
+        try:
+            with ExitStack() as stack:
+                sources = {
+                    member: stack.enter_context(store.blob_path(member).open("rb"))
+                    for member in members
+                }
+                result = await asyncio.to_thread(supervise, job, sources)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500, detail="Catalog APK could not be read"
+            ) from exc
+        if result.status == "unavailable":
+            raise HTTPException(
+                status_code=503, detail="Verified analysis worker is unavailable"
+            )
+        if result.status not in {"completed", "partial"}:
+            raise HTTPException(
+                status_code=502, detail="Analysis worker did not complete"
+            )
+        try:
+            document = next(
+                item.data for item in result.files if item.name == "analysis.json"
+            )
+            payload = _validate_analysis_document(document, members, config_digest)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(
+                status_code=502, detail="Analysis worker returned invalid evidence"
+            ) from exc
+        return payload
 
     @router.post("/import", status_code=201)
     async def import_artifact(request: Request) -> dict:

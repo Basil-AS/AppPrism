@@ -230,12 +230,12 @@ export function App({
               <div className="no-results"><Icon name="search" /><strong>No matching artifacts</strong><span>Try a different hash or file type.</span></div>
             ) : (
               <div className="artifact-list">
-                {filtered.map((artifact) => <ArtifactRow key={artifact.sha256} artifact={artifact} />)}
+                {filtered.map((artifact) => <ArtifactRow key={artifact.sha256} artifact={artifact} api={api} />)}
               </div>
             )}
           </section>
 
-          <div className="analysis-note"><span className="analysis-note-icon"><Icon name="spark" /></span><p><strong>Evidence-first analysis is being built.</strong> The current workspace safely archives APK bytes. Analysis will appear after the isolated parser worker passes its security checks.</p><span className="note-status">IMPORT READY</span></div>
+          <div className="analysis-note"><span className="analysis-note-icon"><Icon name="spark" /></span><p><strong>Static analysis runs in an isolated worker.</strong> Select Analyze on an APK to inspect evidence and coverage.</p><span className="note-status">LOCAL ANALYSIS</span></div>
           <footer className="page-footer"><span>APPPRISM · LOCAL AND OPEN SOURCE</span><span><Icon name="shield" /> Your files remain yours</span></footer>
         </section> : <SourcesView api={api} onImported={(items, label) => {
           setArtifacts((current) => {
@@ -378,9 +378,23 @@ function Stat({ label, value, icon, detail, tone }: { label: string; value: stri
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div><span className={`stat-accent ${tone}`} /></article>;
 }
 
-function ArtifactRow({ artifact }: { artifact: ArtifactSummary }) {
+function ArtifactRow({ artifact, api }: { artifact: ArtifactSummary; api?: ApiClient }) {
+  const [analysis, setAnalysis] = useState<any>();
+  const [analysisError, setAnalysisError] = useState<string>();
+  const [analyzing, setAnalyzing] = useState(false);
+  async function analyze() {
+    if (!api) return;
+    setAnalyzing(true); setAnalysisError(undefined);
+    try {
+      const response = await api.request(`/api/v1/artifacts/${artifact.sha256}/analysis`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.detail || "Analysis failed");
+      setAnalysis(data);
+    } catch (cause) { setAnalysisError(cause instanceof Error ? cause.message : "Analysis failed"); }
+    finally { setAnalyzing(false); }
+  }
   const shortHash = `${artifact.sha256.slice(0, 12)}…${artifact.sha256.slice(-8)}`;
-  return <article className="artifact-row"><span className="artifact-icon"><Icon name={artifact.container_kind.includes("apks") ? "layers" : "android"} /></span><div className="artifact-main"><div className="artifact-title"><strong>{artifact.container_kind === "apk" ? "Android package" : "Android package set"}</strong><span className="file-badge">{containers[artifact.container_kind]}</span></div><code title={artifact.sha256}>{shortHash}</code></div><div className="artifact-size"><strong>{formatBytes(artifact.size)}</strong><small>Stored bytes</small></div><div className="artifact-imported"><strong>{formatDate(artifact.imported_at)}</strong><small>{artifact.provenance_count} import {artifact.provenance_count === 1 ? "record" : "records"}</small></div><span className="stored-badge"><i /> Stored</span></article>;
+  return <><article className="artifact-row"><span className="artifact-icon"><Icon name={artifact.container_kind.includes("apks") ? "layers" : "android"} /></span><div className="artifact-main"><div className="artifact-title"><strong>{artifact.container_kind === "apk" ? "Android package" : "Android package set"}</strong><span className="file-badge">{containers[artifact.container_kind]}</span></div><code title={artifact.sha256}>{shortHash}</code></div><div className="artifact-size"><strong>{formatBytes(artifact.size)}</strong><small>Stored bytes</small></div><div className="artifact-imported"><strong>{formatDate(artifact.imported_at)}</strong><small>{artifact.provenance_count} import {artifact.provenance_count === 1 ? "record" : "records"}</small></div>{artifact.container_kind === "apk" ? <button className="button button-primary" disabled={analyzing || !api} onClick={() => void analyze()}>{analyzing ? "Analyzing…" : "Analyze"}</button> : <span className="stored-badge"><i /> Stored</span>}</article>{analysisError && <p className="analysis-error">{analysisError}</p>}{analysis && <section className="analysis-results"><h3>Analysis · {analysis.status}</h3>{analysis.members.map((member: any) => <div key={member.sha256}><p>{member.package_name || "Package identity unavailable"} · {member.coverage.callsites} call sites · {member.coverage.parsed_dex_files}/{member.coverage.dex_files} DEX parsed</p>{member.coverage.warnings.map((warning: string) => <p key={warning} className="analysis-warning">{warning}</p>)}{member.findings.map((finding: any, i: number) => <article className="finding" key={`${finding.rule_id}:${i}`}><strong>{finding.category_id} · {finding.rule_id}</strong><p>{finding.claim}</p><code>{finding.observed_value}</code><small>{finding.evidence_tier} · {finding.confidence}</small><pre>{finding.location}</pre><small>{finding.limitations}</small></article>)}</div>)}</section>}</>;
 }
 
 function formatBytes(bytes: number) {

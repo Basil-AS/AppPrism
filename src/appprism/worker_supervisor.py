@@ -9,6 +9,7 @@ evidence and tool, image and configuration provenance.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import re
@@ -21,6 +22,7 @@ import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib.resources import files
 from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
@@ -39,6 +41,10 @@ from .worker_result import (
 _BIN = Path("/opt/homebrew/bin")
 _PROFILE = "appprism-worker"
 _OCI_RUNTIME = "runc"
+_RUNC_ID = re.compile(
+    r"(?:[a-f0-9]{40}|[a-f0-9]{64}|v[0-9]+\.[0-9]+\.[0-9]+"
+    r"(?:-[A-Za-z0-9][A-Za-z0-9.+-]{0,63})?)\Z"
+)
 
 
 @dataclass(frozen=True)
@@ -54,7 +60,48 @@ class _ValidatedWorker:
 
 
 # Service release data, never set from a manifest, environment or API request.
-_VALIDATED: _ValidatedWorker | None = None
+def _load_validated_worker() -> _ValidatedWorker | None:
+    try:
+        raw = json.loads(
+            files("appprism").joinpath("worker-runtime.json").read_text("utf-8")
+        )
+    except (FileNotFoundError, ModuleNotFoundError, json.JSONDecodeError, OSError):
+        return None
+    expected = {
+        "schema_version",
+        "host_version",
+        "server_version",
+        "runc_commit",
+        "image_id",
+        "image_sha256",
+        "config_sha256",
+        "tool_name",
+        "tool_version",
+    }
+    if type(raw) is not dict or set(raw) != expected or raw["schema_version"] != 1:
+        return None
+    values = {key: value for key, value in raw.items() if key != "schema_version"}
+    if not all(isinstance(value, str) and value for value in values.values()):
+        return None
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", values["image_id"]):
+        return None
+    if not re.fullmatch(r"[a-f0-9]{64}", values["image_sha256"]):
+        return None
+    if any(
+        not re.fullmatch(r"[a-f0-9]{64}", values[key]) for key in ("config_sha256",)
+    ):
+        return None
+    return _ValidatedWorker(**values)
+
+
+# Release data is generated alongside the pinned worker image at package build.
+_VALIDATED: _ValidatedWorker | None = _load_validated_worker()
+
+
+def validated_worker() -> _ValidatedWorker | None:
+    """Return the immutable worker pin bundled with this AppPrism build."""
+
+    return _VALIDATED
 
 
 class _Unavailable(Exception):
@@ -283,7 +330,7 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
             or info["DefaultRuntime"] != _OCI_RUNTIME
             or not isinstance(info["Runtimes"], dict)
             or not isinstance(info["Runtimes"].get(_OCI_RUNTIME), dict)
-            or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", pin.runc_commit)
+            or not _RUNC_ID.fullmatch(pin.runc_commit)
             or info["RuncCommit"]["ID"] != pin.runc_commit
             or info["CgroupVersion"] != "2"
             or info["OSType"] != "linux"

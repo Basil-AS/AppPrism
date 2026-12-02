@@ -16,6 +16,9 @@ dependencies = [
     "uvicorn>=0.38,<1",
 ]
 
+[project.optional-dependencies]
+worker = ["androguard==4.1.4"]
+
 [project.scripts]
 appprism = "appprism.cli:main"
 
