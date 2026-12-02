@@ -33,14 +33,44 @@ CREATE TABLE IF NOT EXISTS artifact_members (
 """
 
 
+_BUILD_SCHEMA = """
+CREATE TABLE IF NOT EXISTS applications (
+    package_name TEXT PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS apk_members (
+    sha256 TEXT PRIMARY KEY REFERENCES blobs(sha256),
+    package_name TEXT REFERENCES applications(package_name),
+    metadata TEXT NOT NULL CHECK(json_valid(metadata))
+);
+CREATE TABLE IF NOT EXISTS build_snapshots (
+    id TEXT PRIMARY KEY,
+    manifest_version INTEGER NOT NULL CHECK(manifest_version >= 1)
+);
+CREATE TABLE IF NOT EXISTS build_snapshot_members (
+    snapshot_id TEXT NOT NULL REFERENCES build_snapshots(id),
+    member_sha256 TEXT NOT NULL REFERENCES apk_members(sha256),
+    PRIMARY KEY (snapshot_id, member_sha256)
+);
+CREATE TABLE IF NOT EXISTS build_resolutions (
+    id TEXT PRIMARY KEY,
+    snapshot_id TEXT NOT NULL REFERENCES build_snapshots(id),
+    version INTEGER NOT NULL CHECK(version >= 1),
+    selection TEXT NOT NULL CHECK(json_valid(selection))
+);
+CREATE INDEX IF NOT EXISTS build_resolutions_by_snapshot
+    ON build_resolutions(snapshot_id, id);
+"""
+
+
 def initialize(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path, timeout=30)
-    try:
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.executescript(SCHEMA)
-    finally:
-        connection.close()
+    with transaction(path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version < 1:
+            for statement in (SCHEMA + _BUILD_SCHEMA).split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.execute("PRAGMA user_version = 1")
 
 
 @contextmanager
