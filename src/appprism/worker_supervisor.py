@@ -1,0 +1,458 @@
+"""Service-owned Colima/VZ worker boundary. No approved release exists yet.
+
+Call supervise off the request thread, with already opened, trusted local blob
+streams. Job data cannot select runtime executables, paths, flags or an image
+repository. A release approval requires independent supported-host isolation
+evidence and tool, image and configuration provenance.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import re
+import selectors
+import signal
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import BinaryIO
+from uuid import uuid4
+
+from .archive import MAX_EXPANDED_BYTES, MAX_MEMBER_BYTES
+from .worker_manifest import JobManifest, ResourceLimits
+from .worker_result import MAX_OUTPUT_BYTES, ResultError, StageResult, validate_result
+
+_BIN = Path("/opt/homebrew/bin")
+_PROFILE = "appprism-worker"
+
+
+@dataclass(frozen=True)
+class _ValidatedWorker:
+    host_version: str
+    server_version: str
+    image_id: str
+    image_sha256: str
+    config_sha256: str
+    tool_name: str
+    tool_version: str
+
+
+# Service release data, never set from a manifest, environment or API request.
+_VALIDATED: _ValidatedWorker | None = None
+
+
+class _Unavailable(Exception):
+    pass
+
+
+class _OutputLimit(Exception):
+    pass
+
+
+class _CommandError(Exception):
+    pass
+
+
+class _Cancelled(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class _Control:
+    deadline: float
+    cancel: threading.Event
+
+    def check(self) -> None:
+        if self.cancel.is_set():
+            raise _Cancelled
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError
+
+
+@dataclass(frozen=True)
+class _Runtime:
+    root: Path
+    endpoint: str
+    page_size: int
+    cpus: int
+    memory_bytes: int
+
+    def docker(self, *args: str) -> list[str]:
+        return [str(_BIN / "docker"), "--host", self.endpoint, *args]
+
+
+def _command(argv: list[str], control: _Control, cap: int) -> bytes:
+    """Bound both output pipes together. Never forward diagnostics or stdin."""
+    control.check()
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": f"{_BIN}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "DOCKER_CONFIG": "/var/empty",
+    }
+    with subprocess.Popen(
+        argv,
+        shell=False,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+        env=env,
+        cwd="/",
+    ) as process:
+        try:
+            stdout = bytearray()
+            remaining = cap
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                selector.register(process.stderr, selectors.EVENT_READ)
+                while selector.get_map() or process.poll() is None:
+                    control.check()
+                    wait = min(0.05, max(0, control.deadline - time.monotonic()))
+                    for key, _ in selector.select(wait):
+                        data = os.read(key.fd, min(65536, remaining + 1))
+                        if not data:
+                            selector.unregister(key.fileobj)
+                            continue
+                        remaining -= len(data)
+                        if remaining < 0:
+                            raise _OutputLimit
+                        if key.fileobj is process.stdout:
+                            stdout.extend(data)
+            if process.returncode:
+                raise _CommandError
+            return bytes(stdout)
+        except BaseException:
+            # Killing the client process does not remove a daemon-owned job.
+            # The caller separately issues rm --force for its exact container.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise
+
+
+def _image(job: JobManifest) -> str:
+    return f"appprism/worker@sha256:{job.image_sha256}"
+
+
+def _probe(job: JobManifest, control: _Control) -> _Runtime:
+    pin = _VALIDATED
+    if pin is None:
+        raise _Unavailable("no validated Colima/VZ worker release")
+    if (
+        platform.mac_ver()[0],
+        platform.machine(),
+        job.image_sha256,
+        job.config_sha256,
+        job.tool_name,
+        job.tool_version,
+    ) != (
+        pin.host_version,
+        "arm64",
+        pin.image_sha256,
+        pin.config_sha256,
+        pin.tool_name,
+        pin.tool_version,
+    ):
+        raise _Unavailable(
+            "host, image, tool or configuration differs from validated release"
+        )
+
+    root = Path.home() / ".appprism-worker" / "staging"
+    endpoint = "unix://" + str(Path.home() / ".colima" / _PROFILE / "docker.sock")
+    colima = [str(_BIN / "colima"), "--profile", _PROFILE]
+    docker = [str(_BIN / "docker"), "--host", endpoint]
+    # Bound total inspection time even for a missing/misconfigured daemon.
+    probe_control = _Control(
+        min(control.deadline, time.monotonic() + 8), control.cancel
+    )
+
+    def read(argv: list[str]) -> str:
+        return _command(argv, probe_control, 64 << 10).decode("utf-8").strip()
+
+    try:
+        mode = root.stat()
+        if (
+            root.resolve() != root
+            or not stat.S_ISDIR(mode.st_mode)
+            or mode.st_uid != os.getuid()
+            or stat.S_IMODE(mode.st_mode) != 0o700
+            or any(c in str(root) for c in ',:"\n\r\\')
+        ):
+            raise _Unavailable("invalid private staging root")
+        if (
+            read([*colima, "version"]).splitlines()[0] != "colima version 0.10.3"
+            or read([str(_BIN / "limactl"), "--version"]) != "limactl version 2.3.0"
+            or read([*docker, "--version"]).split(",")[0] != "Docker version 29.10.1"
+        ):
+            raise _Unavailable("runtime versions differ from validation")
+        status = json.loads(read([*colima, "status", "--json"]))
+        expected = {
+            "driver": "macOS Virtualization.Framework",
+            "runtime": "docker",
+            "arch": "aarch64",
+            "mount_type": "virtiofs",
+            "docker_socket": endpoint,
+            "kubernetes": False,
+        }
+        if any(status[key] != value for key, value in expected.items()):
+            raise _Unavailable("dedicated VZ Docker profile unavailable")
+        cpus, memory = status["cpu"], status["memory"]
+        if any(type(n) is not int or n <= 0 for n in (cpus, memory)):
+            raise _Unavailable("missing VM resource capacity")
+        mounts = [
+            line.split()
+            for line in read([*colima, "ssh", "--", "cat", "/proc/mounts"]).splitlines()
+        ]
+        shares = [
+            m
+            for m in mounts
+            if m[2] in ("virtiofs", "9p", "cifs", "nfs", "nfs4")
+            or m[2] == "fuse"
+            or m[2].startswith("fuse.")
+        ]
+        if len(shares) != 1 or shares[0][1:3] != [str(root), "virtiofs"]:
+            raise _Unavailable("unexpected VM shares")
+        page_size = int(read([*colima, "ssh", "--", "getconf", "PAGESIZE"]))
+        if page_size not in (4096, 16384, 65536):
+            raise _Unavailable("unknown guest page size")
+        info = json.loads(read([*docker, "info", "--format", "{{json .}}"]))
+        if (
+            info["ServerVersion"] != pin.server_version
+            or info["CgroupVersion"] != "2"
+            or info["OSType"] != "linux"
+            or "name=seccomp,profile=builtin" not in info["SecurityOptions"]
+            or not all(
+                info[k] is True
+                for k in (
+                    "CpuCfsPeriod",
+                    "CpuCfsQuota",
+                    "MemoryLimit",
+                    "SwapLimit",
+                    "PidsLimit",
+                )
+            )
+        ):
+            raise _Unavailable("Docker security or quota capability mismatch")
+        (image,) = json.loads(read([*docker, "image", "inspect", _image(job)]))
+        if (
+            image["Id"] != pin.image_id
+            or image["Architecture"] != "arm64"
+            or image["Os"] != "linux"
+            or image["Config"].get("Volumes")
+        ):
+            raise _Unavailable("local worker image configuration mismatch")
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        IndexError,
+        KeyError,
+        _CommandError,
+        _OutputLimit,
+        RecursionError,
+    ) as exc:
+        raise _Unavailable("could not verify the pinned runtime and image") from exc
+    return _Runtime(root, endpoint, page_size, cpus, memory)
+
+
+def _admit(limits: ResourceLimits, runtime: _Runtime) -> None:
+    if not (
+        10 <= limits.cpu_capacity_millicores <= min(4000, 1000 * runtime.cpus)
+        and 6 << 20 <= limits.memory_bytes <= min(2 << 30, runtime.memory_bytes)
+        and limits.memory_bytes % runtime.page_size == 0
+        and limits.max_processes <= 256
+        and limits.wall_time_seconds <= 3600
+        and limits.guest_storage_bytes <= limits.memory_bytes
+        and limits.guest_storage_bytes % runtime.page_size == 0
+        and 2048 <= limits.output_bytes <= MAX_OUTPUT_BYTES
+    ):
+        raise _Unavailable("requested resource ceilings are unsupported")
+
+
+def _stage(
+    inputs: Mapping[str, BinaryIO], job: JobManifest, path: Path, control: _Control
+) -> None:
+    if set(inputs) != set(job.member_sha256):
+        raise ValueError("input set mismatch")
+    path.mkdir(mode=0o700)
+    total = 0
+    for digest in job.member_sha256:
+        source = inputs[digest]
+        dest = path / digest
+        size = 0
+        sha = hashlib.sha256()
+        with dest.open("xb") as target:
+            while True:
+                control.check()
+                chunk = source.read(1 << 20)
+                if not chunk:
+                    break
+                size += len(chunk)
+                total += len(chunk)
+                if size > MAX_MEMBER_BYTES or total > MAX_EXPANDED_BYTES:
+                    raise ValueError("staged input exceeds import budget")
+                sha.update(chunk)
+                target.write(chunk)
+        if sha.hexdigest() != digest:
+            raise ValueError("input digest mismatch")
+        dest.chmod(0o444)
+    manifest_path = path / "job.json"
+    manifest_path.write_bytes(job.to_json())
+    manifest_path.chmod(0o444)
+    # Only this subtree is visible in the guest. The host parent remains 0700.
+    path.chmod(0o755)
+
+
+def _create(
+    runtime: _Runtime, job: JobManifest, name: str, label: str, inputs: Path
+) -> list[str]:
+    limits = job.limits
+    cores, milli = divmod(limits.cpu_capacity_millicores, 1000)
+    return runtime.docker(
+        "create",
+        "--name",
+        name,
+        "--label",
+        label,
+        "--pull=never",
+        "--network=none",
+        "--read-only",
+        "--user=1000:1000",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--ipc=none",
+        "--log-driver=none",
+        "--no-healthcheck",
+        "--restart=no",
+        f"--cpus={cores}.{milli:03}",
+        f"--memory={limits.memory_bytes}",
+        f"--memory-swap={limits.memory_bytes}",
+        f"--pids-limit={limits.max_processes}",
+        "--ulimit",
+        "nofile=64:64",
+        "--mount",
+        f"type=bind,src={inputs},dst=/input,readonly",
+        "--tmpfs",
+        f"/output:rw,noexec,nosuid,nodev,size={limits.guest_storage_bytes},uid=1000,gid=1000,mode=0700",
+        "--workdir=/output",
+        "--entrypoint",
+        "/usr/local/bin/appprism-worker",
+        _image(job),
+        "--protocol=1",
+    )
+
+
+def _container_id(reply: bytes) -> str:
+    value = reply.strip()
+    if not re.fullmatch(rb"[0-9a-f]{64}", value):
+        raise _CommandError
+    return value.decode("ascii")
+
+
+def _execute(
+    runtime: _Runtime, job: JobManifest, path: Path, control: _Control
+) -> StageResult:
+    # A fresh service-generated name prevents collisions across retries of a job.
+    name = f"appprism-{uuid4().hex}"
+    label = f"org.appprism.invocation={uuid4().hex}"
+    command = _create(runtime, job, name, label, path)
+    control.check()
+    container_id = None
+    try:
+        container_id = _container_id(_command(command, control, 1024))
+        data = _command(
+            runtime.docker("start", "--attach", container_id),
+            control,
+            job.limits.output_bytes,
+        )
+        result = validate_result(job, data)
+    finally:
+        cleanup = _Control(time.monotonic() + 5, threading.Event())
+        try:
+            if container_id is None:
+                # A disconnected create may already have reached the daemon.
+                # Never remove an unrelated container on a name collision.
+                query = runtime.docker(
+                    "container",
+                    "ls",
+                    "--all",
+                    "--no-trunc",
+                    "--filter",
+                    f"name=^/{name}$",
+                    "--filter",
+                    f"label={label}",
+                    "--format",
+                    "{{.ID}}",
+                )
+                container_id = _container_id(_command(query, cleanup, 1024))
+            reply = _command(
+                runtime.docker("rm", "--force", "--volumes", container_id),
+                cleanup,
+                1024,
+            )
+            if reply.strip() != container_id.encode():
+                raise _CommandError
+        except (OSError, _CommandError, _OutputLimit) as exc:
+            raise _CleanupError(f"container cleanup unconfirmed for {name}") from exc
+    control.check()
+    return result
+
+
+class _CleanupError(Exception):
+    pass
+
+
+def supervise(
+    job: JobManifest,
+    inputs: Mapping[str, BinaryIO],
+    *,
+    cancel: threading.Event | None = None,
+) -> StageResult:
+    control = _Control(
+        time.monotonic() + min(job.limits.wall_time_seconds, 3600),
+        cancel or threading.Event(),
+    )
+    try:
+        control.check()
+        runtime = _probe(job, control)
+        _admit(job.limits, runtime)
+        staging = tempfile.TemporaryDirectory(prefix="job-", dir=runtime.root)
+        try:
+            path = Path(staging.name) / "input"
+            _stage(inputs, job, path, control)
+            result = _execute(runtime, job, path, control)
+        finally:
+            try:
+                staging.cleanup()
+            except OSError as exc:
+                raise _CleanupError(
+                    f"staging cleanup unconfirmed for {Path(staging.name).name}"
+                ) from exc
+        return result
+    except _Unavailable as exc:
+        return StageResult("unavailable", str(exc))
+    except _CleanupError as exc:
+        return StageResult("failed", str(exc))
+    except _Cancelled:
+        return StageResult("cancelled", "job cancelled")
+    except TimeoutError:
+        return StageResult("partial", "wall time limit reached")
+    except _OutputLimit:
+        return StageResult("partial", "worker output limit reached")
+    except ResultError:
+        return StageResult("failed", "invalid worker result")
+    except _CommandError:
+        return StageResult("failed", "worker runtime command failed")
+    except (OSError, ValueError):
+        return StageResult("failed", "input verification or staging failed")

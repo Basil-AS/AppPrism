@@ -62,6 +62,23 @@ def _reject_constant(value: str) -> None:
     raise ManifestError(f"nonstandard JSON number: {value}")
 
 
+def decode_strict_json(data: bytes) -> object:
+    """Read bounded UTF-8 input after the caller applies its protocol byte cap."""
+    try:
+        return json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_object,
+            parse_constant=_reject_constant,
+        )
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        RecursionError,
+        ValueError,
+    ) as exc:
+        raise ManifestError("invalid JSON") from exc
+
+
 @dataclass(frozen=True, slots=True)
 class ResourceLimits:
     """Requested per-job ceilings, not evidence that they can be enforced.
@@ -122,19 +139,7 @@ class JobManifest:
     def from_json(cls, data: bytes) -> JobManifest:
         if not isinstance(data, bytes) or len(data) > MAX_MANIFEST_BYTES:
             raise ManifestError("invalid manifest input size")
-        try:
-            raw = json.loads(
-                data.decode("utf-8"),
-                object_pairs_hook=_object,
-                parse_constant=_reject_constant,
-            )
-        except (
-            UnicodeDecodeError,
-            json.JSONDecodeError,
-            RecursionError,
-            ValueError,
-        ) as exc:
-            raise ManifestError("invalid manifest JSON") from exc
+        raw = decode_strict_json(data)
         raw = _keys(
             raw,
             {
