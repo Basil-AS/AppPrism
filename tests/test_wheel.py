@@ -76,6 +76,21 @@ def test_source_only_wheel_builds_without_browser_assets(checkout):
         assert not any(name.startswith("appprism/web/") for name in wheel.namelist())
 
 
+def test_wheel_includes_worker_bundle_when_release_assets_are_present(checkout):
+    package = checkout / "src" / "appprism"
+    runtime = b'{"schema_version":1}'
+    image = b"worker image fixture"
+    (package / "worker-runtime.json").write_bytes(runtime)
+    (package / "worker-image.tar").write_bytes(image)
+
+    result = build_wheel(checkout)
+
+    assert result.returncode == 0, result.stderr
+    with ZipFile(next((checkout / "out").glob("*.whl"))) as wheel:
+        assert wheel.read("appprism/worker-runtime.json") == runtime
+        assert wheel.read("appprism/worker-image.tar") == image
+
+
 def test_editable_build_does_not_package_local_browser_assets(checkout):
     bundle = checkout / "web" / "dist"
     bundle.mkdir(parents=True)

@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+src/appprism/worker-image.tar
+src/appprism/worker-runtime.json
+dist
+web/node_modules
+web/dist

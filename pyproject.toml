@@ -12,9 +12,13 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.120,<1",
+    "httpx>=0.27,<1",
     "python-multipart>=0.0.20,<1",
     "uvicorn>=0.38,<1",
 ]
+
+[project.optional-dependencies]
+worker = ["androguard==4.1.4"]
 
 [project.scripts]
 appprism = "appprism.cli:main"

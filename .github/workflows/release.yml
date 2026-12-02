@@ -8,10 +8,41 @@ permissions:
   contents: read
 
 jobs:
+  worker-image:
+    name: Build pinned ARM64 analysis worker
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.10"
+          python-version: "3.13"
+      - name: Build and pin the worker image
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --locked --extra worker
+          docker build --platform linux/arm64 --tag appprism/worker:release -f workers/Dockerfile .
+          uv run --locked python scripts/package_worker.py --image-tag appprism/worker:release
+          test -s src/appprism/worker-image.tar
+          test -s src/appprism/worker-runtime.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: appprism-${{ github.ref_name }}-worker
+          path: |
+            src/appprism/worker-image.tar
+            src/appprism/worker-runtime.json
+          compression-level: 0
+          if-no-files-found: error
+
   build:
     name: Build macOS release archive
     runs-on: macos-15
-    timeout-minutes: 15
+    needs: worker-image
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -45,6 +76,10 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: appprism-${{ github.ref_name }}-worker
+          path: src/appprism
       - name: Test release commit
         shell: bash
         run: |
@@ -62,6 +97,9 @@ jobs:
           npm --prefix web run build
           uv build --wheel --no-sources
           unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt
+          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-runtime.json
+          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-image.tar
+          unzip -p dist/*.whl appprism/worker-runtime.json | python -c 'import json,sys; p=json.load(sys.stdin); assert p["schema_version"] == 1 and len(p["image_sha256"]) == 64'
           git archive --format=tar.gz --prefix=appprism/ --output=dist/source.tar.gz HEAD
           archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
           tar -czf "$archive" -C dist ./

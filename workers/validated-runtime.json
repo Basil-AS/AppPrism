@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "host_version": "27.2.1",
+  "server_version": "29.5.2",
+  "runc_commit": "v1.3.5-0-g488fc13e",
+  "tool_name": "androguard",
+  "tool_version": "4.1.4"
+}
