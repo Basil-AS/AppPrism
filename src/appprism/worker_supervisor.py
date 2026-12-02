@@ -9,7 +9,6 @@ evidence and tool, image and configuration provenance.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import platform
 import re
@@ -27,17 +26,25 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from .archive import MAX_EXPANDED_BYTES, MAX_MEMBER_BYTES
-from .worker_manifest import JobManifest, ResourceLimits
-from .worker_result import MAX_OUTPUT_BYTES, ResultError, StageResult, validate_result
+from .worker_manifest import JobManifest, decode_strict_json
+from .worker_result import (
+    MAX_OUTPUT_BYTES,
+    ResultError,
+    StageResult,
+    minimum_result_bytes,
+    validate_result,
+)
 
 _BIN = Path("/opt/homebrew/bin")
 _PROFILE = "appprism-worker"
+_OCI_RUNTIME = "runc"
 
 
 @dataclass(frozen=True)
 class _ValidatedWorker:
     host_version: str
     server_version: str
+    runc_commit: str
     image_id: str
     image_sha256: str
     config_sha256: str
@@ -98,6 +105,9 @@ def _command(argv: list[str], control: _Control, cap: int) -> bytes:
         "LC_ALL": "C",
         "DOCKER_CONFIG": "/var/empty",
     }
+    if argv[0] == str(_BIN / "limactl"):
+        # Colima v0.10.3's dedicated Lima store, independent of user environment.
+        env["LIMA_HOME"] = str(Path.home() / ".colima" / "_lima")
     with subprocess.Popen(
         argv,
         shell=False,
@@ -144,6 +154,23 @@ def _image(job: JobManifest) -> str:
     return f"appprism/worker@sha256:{job.image_sha256}"
 
 
+def _check_staging_path(home: Path, root: Path) -> None:
+    if root.resolve() != root or any(c in str(root) for c in ',:"\n\r\\'):
+        raise _Unavailable("invalid private staging root")
+    # Walk from the trusted owner outward. A writable parent permits renaming
+    # even when the child directory itself has mode 0700.
+    for directory in (home, root.parent, root):
+        entry = directory.lstat()
+        if (
+            not stat.S_ISDIR(entry.st_mode)
+            or entry.st_uid != os.getuid()
+            or entry.st_mode & 0o022
+        ):
+            raise _Unavailable("unsafe staging directory ownership or permissions")
+        if directory == root and stat.S_IMODE(entry.st_mode) != 0o700:
+            raise _Unavailable("invalid private staging root")
+
+
 def _probe(job: JobManifest, control: _Control) -> _Runtime:
     pin = _VALIDATED
     if pin is None:
@@ -179,23 +206,18 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
     def read(argv: list[str]) -> str:
         return _command(argv, probe_control, 64 << 10).decode("utf-8").strip()
 
+    def metadata(argv: list[str]):
+        return decode_strict_json(_command(argv, probe_control, 64 << 10))
+
     try:
-        mode = root.stat()
-        if (
-            root.resolve() != root
-            or not stat.S_ISDIR(mode.st_mode)
-            or mode.st_uid != os.getuid()
-            or stat.S_IMODE(mode.st_mode) != 0o700
-            or any(c in str(root) for c in ',:"\n\r\\')
-        ):
-            raise _Unavailable("invalid private staging root")
+        _check_staging_path(Path.home(), root)
         if (
             read([*colima, "version"]).splitlines()[0] != "colima version 0.10.3"
             or read([str(_BIN / "limactl"), "--version"]) != "limactl version 2.3.0"
             or read([*docker, "--version"]).split(",")[0] != "Docker version 29.10.1"
         ):
             raise _Unavailable("runtime versions differ from validation")
-        status = json.loads(read([*colima, "status", "--json"]))
+        status = metadata([*colima, "status", "--json"])
         expected = {
             "driver": "macOS Virtualization.Framework",
             "runtime": "docker",
@@ -209,6 +231,31 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
         cpus, memory = status["cpu"], status["memory"]
         if any(type(n) is not int or n <= 0 for n in (cpus, memory)):
             raise _Unavailable("missing VM resource capacity")
+        # Inspect the resolved config for Colima's named Lima instance. A guest
+        # mount point alone says nothing about which host directory it exposes.
+        instance_id = f"colima-{_PROFILE}"
+        instance = metadata(
+            [
+                str(_BIN / "limactl"),
+                "list",
+                instance_id,
+                "--format",
+                "json",
+                "--yq",
+                '{"name": .name, "status": .status, "vmType": .vmType, "mounts": .config.mounts}',
+            ]
+        )
+        if (
+            instance["name"] != instance_id
+            or instance["status"] != "Running"
+            or instance["vmType"] != "vz"
+        ):
+            raise _Unavailable("configured Lima VZ instance unavailable")
+        (share,) = instance["mounts"]
+        if share["location"] != str(root) or share["mountPoint"] != str(root):
+            raise _Unavailable("unexpected host-to-guest share")
+        # Lima 2.3.0 MountTag binds the live VZ share to both resolved paths.
+        tag = "lima-" + hashlib.sha256(f"{root}:{root}".encode()).hexdigest()[:16]
         mounts = [
             line.split()
             for line in read([*colima, "ssh", "--", "cat", "/proc/mounts"]).splitlines()
@@ -220,14 +267,19 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
             or m[2] == "fuse"
             or m[2].startswith("fuse.")
         ]
-        if len(shares) != 1 or shares[0][1:3] != [str(root), "virtiofs"]:
+        if len(shares) != 1 or shares[0][:3] != [tag, str(root), "virtiofs"]:
             raise _Unavailable("unexpected VM shares")
         page_size = int(read([*colima, "ssh", "--", "getconf", "PAGESIZE"]))
         if page_size not in (4096, 16384, 65536):
             raise _Unavailable("unknown guest page size")
-        info = json.loads(read([*docker, "info", "--format", "{{json .}}"]))
+        info = metadata([*docker, "info", "--format", "{{json .}}"])
         if (
             info["ServerVersion"] != pin.server_version
+            or info["DefaultRuntime"] != _OCI_RUNTIME
+            or not isinstance(info["Runtimes"], dict)
+            or not isinstance(info["Runtimes"].get(_OCI_RUNTIME), dict)
+            or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", pin.runc_commit)
+            or info["RuncCommit"]["ID"] != pin.runc_commit
             or info["CgroupVersion"] != "2"
             or info["OSType"] != "linux"
             or "name=seccomp,profile=builtin" not in info["SecurityOptions"]
@@ -243,7 +295,7 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
             )
         ):
             raise _Unavailable("Docker security or quota capability mismatch")
-        (image,) = json.loads(read([*docker, "image", "inspect", _image(job)]))
+        (image,) = metadata([*docker, "image", "inspect", _image(job)])
         if (
             image["Id"] != pin.image_id
             or image["Architecture"] != "arm64"
@@ -266,7 +318,8 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
     return _Runtime(root, endpoint, page_size, cpus, memory)
 
 
-def _admit(limits: ResourceLimits, runtime: _Runtime) -> None:
+def _admit(job: JobManifest, runtime: _Runtime) -> None:
+    limits = job.limits
     if not (
         10 <= limits.cpu_capacity_millicores <= min(4000, 1000 * runtime.cpus)
         and 6 << 20 <= limits.memory_bytes <= min(2 << 30, runtime.memory_bytes)
@@ -275,7 +328,7 @@ def _admit(limits: ResourceLimits, runtime: _Runtime) -> None:
         and limits.wall_time_seconds <= 3600
         and limits.guest_storage_bytes <= limits.memory_bytes
         and limits.guest_storage_bytes % runtime.page_size == 0
-        and 2048 <= limits.output_bytes <= MAX_OUTPUT_BYTES
+        and minimum_result_bytes(job) <= limits.output_bytes <= MAX_OUTPUT_BYTES
     ):
         raise _Unavailable("requested resource ceilings are unsupported")
 
@@ -326,6 +379,7 @@ def _create(
         "--label",
         label,
         "--pull=never",
+        f"--runtime={_OCI_RUNTIME}",
         "--network=none",
         "--read-only",
         "--user=1000:1000",
@@ -360,6 +414,80 @@ def _container_id(reply: bytes) -> str:
     return value.decode("ascii")
 
 
+def _worker_result(
+    runtime: _Runtime, job: JobManifest, container_id: str, control: _Control
+) -> StageResult:
+    try:
+        stream = _command(
+            runtime.docker("start", "--attach", container_id),
+            control,
+            job.limits.output_bytes,
+        )
+    except _CommandError:
+        stream = None
+
+    # A CLI error, including status 137, cannot by itself identify an OOM kill.
+    # Ask the daemon for only the three lifecycle fields of this exact container.
+    template = (
+        '{"Status":{{json .State.Status}},"OOMKilled":{{json .State.OOMKilled}},'
+        '"ExitCode":{{json .State.ExitCode}}}'
+    )
+    try:
+        state = decode_strict_json(
+            _command(
+                runtime.docker(
+                    "container", "inspect", "--format", template, container_id
+                ),
+                control,
+                1024,
+            )
+        )
+        status, oom, code = state["Status"], state["OOMKilled"], state["ExitCode"]
+        if (
+            status != "exited"
+            or type(oom) is not bool
+            or type(code) is not int
+            or not 0 <= code <= 255
+        ):
+            raise _CommandError
+    except (ValueError, KeyError, TypeError, _CommandError, _OutputLimit):
+        return StageResult("failed", "worker exit state unconfirmed")
+    if oom:
+        return StageResult("partial", "worker memory limit reached")
+    if code:
+        return StageResult("failed", f"worker failed with exit code {code}")
+    if stream is None:
+        return StageResult("failed", "worker output attachment failed")
+    return validate_result(job, stream)
+
+
+def _recover_id(runtime: _Runtime, name: str, label: str, cleanup: _Control) -> str:
+    query = runtime.docker(
+        "container",
+        "ls",
+        "--all",
+        "--no-trunc",
+        "--filter",
+        f"name=^/{name}$",
+        "--filter",
+        f"label={label}",
+        "--format",
+        "{{.ID}}",
+    )
+    while True:
+        cleanup.check()
+        try:
+            reply = _command(query, cleanup, 1024)
+        except (OSError, _CommandError):
+            # A transient daemon disconnect leaves ownership unresolved.
+            reply = b""
+        if reply.strip():
+            return _container_id(reply)
+        # ContainerCreate can outlive a disconnected CLI. Wait for daemon
+        # registration within the same bounded cleanup window.
+        time.sleep(max(0, min(0.1, cleanup.deadline - time.monotonic())))
+
+
 def _execute(
     runtime: _Runtime, job: JobManifest, path: Path, control: _Control
 ) -> StageResult:
@@ -371,31 +499,14 @@ def _execute(
     container_id = None
     try:
         container_id = _container_id(_command(command, control, 1024))
-        data = _command(
-            runtime.docker("start", "--attach", container_id),
-            control,
-            job.limits.output_bytes,
-        )
-        result = validate_result(job, data)
+        result = _worker_result(runtime, job, container_id, control)
     finally:
         cleanup = _Control(time.monotonic() + 5, threading.Event())
         try:
             if container_id is None:
                 # A disconnected create may already have reached the daemon.
                 # Never remove an unrelated container on a name collision.
-                query = runtime.docker(
-                    "container",
-                    "ls",
-                    "--all",
-                    "--no-trunc",
-                    "--filter",
-                    f"name=^/{name}$",
-                    "--filter",
-                    f"label={label}",
-                    "--format",
-                    "{{.ID}}",
-                )
-                container_id = _container_id(_command(query, cleanup, 1024))
+                container_id = _recover_id(runtime, name, label, cleanup)
             reply = _command(
                 runtime.docker("rm", "--force", "--volumes", container_id),
                 cleanup,
@@ -426,7 +537,7 @@ def supervise(
     try:
         control.check()
         runtime = _probe(job, control)
-        _admit(job.limits, runtime)
+        _admit(job, runtime)
         staging = tempfile.TemporaryDirectory(prefix="job-", dir=runtime.root)
         try:
             path = Path(staging.name) / "input"

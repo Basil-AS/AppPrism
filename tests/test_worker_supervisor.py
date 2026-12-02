@@ -8,6 +8,7 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -204,6 +205,8 @@ def runtime(tmp_path, monkeypatch, job):
             return b"1" * 64 + b"\n"
         if "start" in argv:
             return bundle(job)
+        if "inspect" in argv:
+            return b'{"Status":"exited","ExitCode":0,"OOMKilled":false}'
         assert "rm" in argv
         return (argv[-1] + "\n").encode()
 
@@ -214,12 +217,14 @@ def runtime(tmp_path, monkeypatch, job):
 def test_supervises_fixed_container_and_removes_private_stage(job, runtime):
     root, calls, _ = runtime
     assert worker.supervise(job, inputs(job)).status == "completed"
-    create, start, cleanup = calls
+    create, start, inspect, cleanup = calls
+    assert inspect[-1] == start[-1]
     name = create[create.index("--name") + 1]
     assert name.startswith("appprism-")
     assert start[-1] == cleanup[-1] == "1" * 64
     assert "--force" in cleanup
     assert {
+        "--runtime=runc",
         "--network=none",
         "--read-only",
         "--cap-drop=ALL",
@@ -349,9 +354,8 @@ def test_real_cli_reader_stops_owned_fixture_at_deadline_cancel_or_byte_cap(
         timer.cancel()
 
 
-def test_read_only_probe_requires_all_pins_and_live_capabilities(
-    job, tmp_path, monkeypatch
-):
+@pytest.fixture
+def probe_fixture(job, tmp_path, monkeypatch):
     home = tmp_path
     monkeypatch.setattr(Path, "home", lambda: home)
     root = home / ".appprism-worker" / "staging"
@@ -362,6 +366,7 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
     pin = worker._ValidatedWorker(
         "15.7.1",
         "29.0.0",
+        "a" * 40,
         "sha256:" + "e" * 64,
         job.image_sha256,
         job.config_sha256,
@@ -381,6 +386,9 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
     }
     info = {
         "ServerVersion": "29.0.0",
+        "Runtimes": {"runc": {"path": "runc"}},
+        "DefaultRuntime": "runc",
+        "RuncCommit": {"ID": pin.runc_commit},
         "CgroupVersion": "2",
         "OSType": "linux",
         "SecurityOptions": ["name=seccomp,profile=builtin"],
@@ -395,6 +403,15 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
         "Os": "linux",
         "Config": {"Volumes": None},
     }
+    tag = "lima-" + digest(f"{root}:{root}".encode())[:16]
+    mount = {"location": str(root), "mountPoint": str(root)}
+    instance = {
+        "name": "colima-appprism-worker",
+        "status": "Running",
+        "vmType": "vz",
+        "mounts": [mount],
+    }
+    live = [f"{tag} {root} virtiofs ro 0 0"]
     args = []
 
     def probe(argv, control, cap):
@@ -408,7 +425,10 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
         if "status" in argv:
             return json.dumps(status).encode()
         if "/proc/mounts" in argv:
-            return f"share {root} virtiofs ro 0 0\n".encode()
+            return "\n".join(live).encode()
+        if "list" in argv and argv[0].endswith("limactl"):
+            assert "colima-appprism-worker" in argv
+            return json.dumps(instance).encode()
         if "PAGESIZE" in argv:
             return b"4096\n"
         if "info" in argv:
@@ -418,6 +438,21 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
         pytest.fail(f"unexpected probe {argv}")
 
     monkeypatch.setattr(worker, "_command", probe)
+    return SimpleNamespace(
+        root=root,
+        endpoint=endpoint,
+        instance=instance,
+        live=live,
+        status=status,
+        info=info,
+        image=image,
+        args=args,
+    )
+
+
+def test_read_only_probe_requires_all_pins_and_live_capabilities(job, probe_fixture):
+    root, endpoint = probe_fixture.root, probe_fixture.endpoint
+    info, image, status = probe_fixture.info, probe_fixture.image, probe_fixture.status
     control = worker._Control(time.monotonic() + 3, threading.Event())
     assert worker._probe(job, control) == worker._Runtime(
         root, endpoint, 4096, 2, 512 << 20
@@ -440,8 +475,67 @@ def test_read_only_probe_requires_all_pins_and_live_capabilities(
     )
     assert all(
         not {"run", "create", "start", "rm", "pull", "install"} & set(argv)
-        for argv in args
+        for argv in probe_fixture.args
     )
+
+
+def assert_unavailable(job):
+    control = worker._Control(time.monotonic() + 2, threading.Event())
+    with pytest.raises(worker._Unavailable):
+        worker._probe(job, control)
+
+
+@pytest.mark.parametrize("field", ["location", "mountPoint"])
+def test_profile_refuses_wrong_endpoint_of_mount(job, probe_fixture, field):
+    probe_fixture.instance["mounts"][0][field] = str(
+        probe_fixture.root.parent / "other"
+    )
+    assert_unavailable(job)
+
+
+def test_refuses_additional_configured_share(job, probe_fixture):
+    probe_fixture.instance["mounts"].append(
+        {"location": "/outside", "mountPoint": "/outside"}
+    )
+    assert_unavailable(job)
+
+
+@pytest.mark.parametrize("additional", [False, True])
+def test_refuses_wrong_or_extra_live_share(job, probe_fixture, additional):
+    other = f"lima-deadbeefdeadbeef {probe_fixture.root} virtiofs ro 0 0"
+    if additional:
+        probe_fixture.live.append(other)
+    else:
+        probe_fixture.live[0] = other
+    assert_unavailable(job)
+
+
+@pytest.mark.parametrize(
+    "source,key,value",
+    [
+        ("instance", "name", "colima-other"),
+        ("instance", "status", "Stopped"),
+        ("info", "DefaultRuntime", "custom"),
+        ("info", "Runtimes", {"other": {}}),
+        ("info", "RuncCommit", {"ID": "b" * 40}),
+    ],
+)
+def test_profile_refuses_different_runtime(job, probe_fixture, source, key, value):
+    getattr(probe_fixture, source)[key] = value
+    assert_unavailable(job)
+
+
+@pytest.mark.parametrize("depth,mode", [(0, 0o770), (1, 0o777)])
+def test_refuses_writable_staging_ancestors(job, probe_fixture, depth, mode):
+    probe_fixture.root.parents[depth].chmod(mode)
+    assert_unavailable(job)
+
+
+def test_refuses_linked_staging_parent(job, probe_fixture):
+    original = probe_fixture.root.parent
+    target = original.rename(original.with_name("elsewhere"))
+    original.symlink_to(target, target_is_directory=True)
+    assert_unavailable(job)
 
 
 @pytest.mark.parametrize("found", [True, False])
@@ -449,28 +543,128 @@ def test_interrupted_create_recovers_only_a_proven_owned_container(
     job, runtime, monkeypatch, found
 ):
     root, calls, success = runtime
+    now = [100.0]
+    monkeypatch.setattr(
+        worker,
+        "time",
+        SimpleNamespace(
+            monotonic=lambda: now[0],
+            sleep=lambda delay: now.__setitem__(0, now[0] + delay),
+        ),
+    )
+    lookups = []
 
     def command(argv, control, cap):
+        control.check()
         if "create" in argv:
             calls.append(argv)
             raise TimeoutError
         if "ls" in argv:
-            calls.append(argv)
-            return b"2" * 64 + b"\n" if found else b""
+            lookups.append(argv)
+            if len(lookups) == 1:
+                raise worker._CommandError
+            return b"2" * 64 + b"\n" if found and len(lookups) > 2 else b""
         return success(argv, control, cap)
 
     monkeypatch.setattr(worker, "_command", command)
     result = worker.supervise(job, inputs(job))
-    create, lookup = calls[:2]
+    create = calls[0]
     name = create[create.index("--name") + 1]
     label = create[create.index("--label") + 1]
-    assert f"name=^/{name}$" in lookup and "label=" + label in lookup
+    assert len(lookups) >= 3
+    assert all(
+        f"name=^/{name}$" in lookup and "label=" + label in lookup for lookup in lookups
+    )
     if found:
         assert result.status == "partial"
-        assert len(calls) == 3 and calls[-1][-1] == "2" * 64
+        assert len(calls) == 2 and calls[-1][-1] == "2" * 64
     else:
         assert result.status == "failed" and "cleanup" in result.reason
-        assert len(calls) == 2
+        assert len(calls) == 1
+        assert now[0] == pytest.approx(105.0)
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize(
+    "oom,exit_code,cleanup_ok,status,reason",
+    [
+        (True, 137, True, "partial", "memory limit"),
+        (False, 137, True, "failed", "exit code 137"),
+        (False, 2, True, "failed", "exit code 2"),
+        (True, 137, False, "failed", "cleanup"),
+    ],
+)
+def test_observes_owned_worker_exit_before_removal(
+    job, runtime, monkeypatch, oom, exit_code, cleanup_ok, status, reason
+):
+    root, calls, success = runtime
+
+    def command(argv, control, cap):
+        if "start" in argv:
+            calls.append(argv)
+            raise worker._CommandError
+        if "inspect" in argv:
+            calls.append(argv)
+            return json.dumps(
+                {"Status": "exited", "OOMKilled": oom, "ExitCode": exit_code}
+            ).encode()
+        if "rm" in argv and not cleanup_ok:
+            calls.append(argv)
+            raise worker._CommandError
+        return success(argv, control, cap)
+
+    monkeypatch.setattr(worker, "_command", command)
+    result = worker.supervise(job, inputs(job))
+    assert result.status == status and reason in result.reason and not result.files
+    assert len(calls) == 4 and "inspect" in calls[-2] and "rm" in calls[-1]
+    assert calls[-2][-1] == calls[-1][-1] == "1" * 64
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("count", [1, 20])
+@pytest.mark.parametrize("boundary", ["old-floor", "one-short", "exact"])
+def test_rejects_impossible_output_ceiling_and_accepts_exact_minimum(
+    job, runtime, monkeypatch, count, boundary
+):
+    sources = {digest(bytes([i])): bytes([i]) for i in range(count)}
+    job = replace(job, member_sha256=tuple(sources))
+
+    def minimum(job):
+        document = {
+            "schema_version": 1,
+            "job": json.loads(job.to_json()),
+            "status": "failed",
+            "files": [],
+        }
+        raw = json.dumps(document, separators=(",", ":")).encode()
+        stream = archive(raw, members=())
+        size = 512 * (3 + (len(raw) + 511) // 512)
+        return stream[:size]
+
+    limit = len(minimum(job))
+    root, calls, _ = runtime
+    budget = {"old-floor": 2048, "one-short": limit - 1, "exact": limit}[boundary]
+    request = replace(job, limits=replace(job.limits, output_bytes=budget))
+    stream = minimum(request)
+
+    def command(argv, control, cap):
+        calls.append(argv)
+        if "create" in argv:
+            return b"1" * 64
+        if "start" in argv:
+            return stream
+        if "inspect" in argv:
+            return b'{"Status":"exited","ExitCode":0,"OOMKilled":false}'
+        assert "rm" in argv
+        return argv[-1].encode()
+
+    monkeypatch.setattr(worker, "_command", command)
+    result = worker.supervise(request, {k: io.BytesIO(v) for k, v in sources.items()})
+    if budget < limit:
+        assert result.status == "unavailable" and not calls
+    else:
+        assert result.reason == "worker reported failure"
+        assert len(calls) == 4
     assert not list(root.iterdir())
 
 
@@ -507,3 +701,25 @@ def test_job_cannot_override_runtime_options(job, field):
     job_data[field] = "/tmp/example"
     with pytest.raises(ManifestError):
         JobManifest.from_json(json.dumps(job_data).encode())
+
+
+def test_unknown_runtime_revision_cannot_be_approved(job, probe_fixture, monkeypatch):
+    monkeypatch.setattr(
+        worker, "_VALIDATED", replace(worker._VALIDATED, runc_commit="N/A")
+    )
+    probe_fixture.info["RuncCommit"]["ID"] = "N/A"
+    with pytest.raises(worker._Unavailable):
+        worker._probe(job, worker._Control(time.monotonic() + 2, threading.Event()))
+
+
+def test_lima_cli_reads_dedicated_colima_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "_BIN", tmp_path)
+    monkeypatch.setenv("LIMA_HOME", str(tmp_path / "other"))
+    cli = tmp_path / "limactl"
+    cli.symlink_to(sys.executable)
+    result = worker._command(
+        [str(cli), "-c", "import os; print(os.environ['LIMA_HOME'])"],
+        worker._Control(time.monotonic() + 3, threading.Event()),
+        1024,
+    )
+    assert result.decode().strip() == str(Path.home() / ".colima" / "_lima")

@@ -49,6 +49,18 @@ class StageResult:
     files: tuple[OutputFile, ...] = ()
 
 
+def minimum_result_bytes(job: JobManifest) -> int:
+    """Smallest valid USTAR stream, with one compact JSON file and no payloads."""
+    # "failed" is the shortest permitted status. job.to_json() is canonical.
+    envelope = (
+        b'{"schema_version":1,"job":'
+        + job.to_json()
+        + b',"status":"failed","files":[]}'
+    )
+    block = tarfile.BLOCKSIZE
+    return 3 * block + len(envelope) + (-len(envelope) % block)
+
+
 def _members(stream: bytes) -> dict[str, bytes]:
     # Inspect exactly one fixed-size header at a time. Never interpret GNU/PAX
     # extensions, sparse maps, links, compression or nested paths.
