@@ -26,6 +26,7 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from .archive import MAX_EXPANDED_BYTES, MAX_MEMBER_BYTES
+from .darwin_acl import has_restrictive_acl
 from .worker_manifest import JobManifest, decode_strict_json
 from .worker_result import (
     MAX_OUTPUT_BYTES,
@@ -160,15 +161,19 @@ def _check_staging_path(home: Path, root: Path) -> None:
     # Walk from the trusted owner outward. A writable parent permits renaming
     # even when the child directory itself has mode 0700.
     for directory in (home, root.parent, root):
-        entry = directory.lstat()
-        if (
-            not stat.S_ISDIR(entry.st_mode)
-            or entry.st_uid != os.getuid()
-            or entry.st_mode & 0o022
-        ):
-            raise _Unavailable("unsafe staging directory ownership or permissions")
-        if directory == root and stat.S_IMODE(entry.st_mode) != 0o700:
-            raise _Unavailable("invalid private staging root")
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            entry = os.fstat(fd)
+            if (
+                entry.st_uid != os.getuid()
+                or entry.st_mode & 0o022
+                or not has_restrictive_acl(fd)
+            ):
+                raise _Unavailable("unsafe or unverified staging directory access")
+            if directory == root and stat.S_IMODE(entry.st_mode) != 0o700:
+                raise _Unavailable("invalid private staging root")
+        finally:
+            os.close(fd)
 
 
 def _probe(job: JobManifest, control: _Control) -> _Runtime:

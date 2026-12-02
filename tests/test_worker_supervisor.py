@@ -2,10 +2,12 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tarfile
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -357,6 +359,9 @@ def test_real_cli_reader_stops_owned_fixture_at_deadline_cancel_or_byte_cap(
 @pytest.fixture
 def probe_fixture(job, tmp_path, monkeypatch):
     home = tmp_path
+    if sys.platform != "darwin":
+        # These synthetic profile tests exercise the daemon contract off macOS.
+        monkeypatch.setattr(worker, "has_restrictive_acl", lambda fd: True)
     monkeypatch.setattr(Path, "home", lambda: home)
     root = home / ".appprism-worker" / "staging"
     root.mkdir(mode=0o700, parents=True)
@@ -536,6 +541,61 @@ def test_refuses_linked_staging_parent(job, probe_fixture):
     target = original.rename(original.with_name("elsewhere"))
     original.symlink_to(target, target_is_directory=True)
     assert_unavailable(job)
+
+
+@contextmanager
+def temporary_acl(path, entry):
+    subprocess.run(["/bin/chmod", "+a", entry, path], check=True)
+    try:
+        yield
+    finally:
+        subprocess.run(["/bin/chmod", "-a", entry, path], check=True)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="real macOS extended ACL")
+@pytest.mark.parametrize("level", ["home", "worker-parent", "staging"])
+def test_mode_0700_cannot_hide_a_host_acl_grant(job, probe_fixture, level):
+    root = probe_fixture.root
+    ancestor = {
+        "home": root.parent.parent,
+        "worker-parent": root.parent,
+        "staging": root,
+    }[level]
+    ancestor.chmod(0o700)
+    # This ACL makes another principal able to mutate or inherit access to the
+    # fixture tree even though group/other mode bits remain clear.
+    entry = "group:everyone allow add_file,delete_child,file_inherit,directory_inherit"
+    with temporary_acl(ancestor, entry):
+        assert ancestor.stat().st_mode & 0o777 == 0o700
+        assert_unavailable(job)
+        assert not probe_fixture.args
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="real macOS extended ACL")
+def test_mode_0700_and_standard_deny_delete_acl_still_pass(job, probe_fixture):
+    root = probe_fixture.root
+    with temporary_acl(root.parent.parent, "group:everyone deny delete"):
+        control = worker._Control(time.monotonic() + 2, threading.Event())
+        assert worker._probe(job, control).root == root
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Darwin ACL capability")
+@pytest.mark.parametrize("failure", ["unsupported-volume", "missing-api"])
+def test_acl_probe_requires_positive_platform_support(
+    job, probe_fixture, monkeypatch, failure
+):
+    from appprism import darwin_acl
+
+    if failure == "unsupported-volume":
+        monkeypatch.setattr(os, "fpathconf", lambda *args: 0)
+    else:
+
+        def missing():
+            raise OSError("controlled missing API")
+
+        monkeypatch.setattr(darwin_acl, "_libsystem", missing)
+    assert_unavailable(job)
+    assert not probe_fixture.args
 
 
 @pytest.mark.parametrize("found", [True, False])
