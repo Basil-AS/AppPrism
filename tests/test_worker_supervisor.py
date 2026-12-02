@@ -245,7 +245,7 @@ def test_supervises_fixed_container_and_removes_private_stage(job, runtime):
     assert "size=1048576" in create[create.index("--tmpfs") + 1]
     assert create[-2:] == ["appprism/worker@sha256:" + job.image_sha256, "--protocol=1"]
     assert "--env" not in create and "--privileged" not in create
-    assert create[create.index("--entrypoint") + 1] == "/usr/local/bin/appprism-worker"
+    assert "--entrypoint" not in create
     assert not list(root.iterdir())
 
 

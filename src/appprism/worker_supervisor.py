@@ -304,10 +304,13 @@ def _probe(job: JobManifest, control: _Control) -> _Runtime:
         ):
             raise _Unavailable("configured Lima VZ instance unavailable")
         (share,) = instance["mounts"]
-        if share["location"] != str(root) or share["mountPoint"] != str(root):
+        if Path(share["location"]) != root or Path(share["mountPoint"]) != root:
             raise _Unavailable("unexpected host-to-guest share")
         # Lima 2.3.0 MountTag binds the live VZ share to both resolved paths.
-        tag = "lima-" + hashlib.sha256(f"{root}:{root}".encode()).hexdigest()[:16]
+        mount_point = share["mountPoint"]
+        tag = (
+            "lima-" + hashlib.sha256(f"{root}:{mount_point}".encode()).hexdigest()[:16]
+        )
         mounts = [
             line.split()
             for line in read([*colima, "ssh", "--", "cat", "/proc/mounts"]).splitlines()
@@ -452,8 +455,6 @@ def _create(
         "--tmpfs",
         f"/output:rw,noexec,nosuid,nodev,size={limits.guest_storage_bytes},uid=1000,gid=1000,mode=0700",
         "--workdir=/output",
-        "--entrypoint",
-        "/usr/local/bin/appprism-worker",
         _image(job),
         "--protocol=1",
     )
