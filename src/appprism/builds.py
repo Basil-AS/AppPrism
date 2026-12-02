@@ -33,22 +33,51 @@ def _members_by_hash(members: Iterable[APKMember]) -> tuple[APKMember, ...]:
             raise TypeError("expected parsed APK member metadata")
         existing = by_hash.get(member.sha256)
         if existing is not None:
-            if (
-                replace(
-                    existing,
-                    origins=member.origins,
-                    toc_memberships=member.toc_memberships,
-                )
-                != member
-            ):
-                raise ValueError("conflicting metadata for the same APK SHA-256")
-            member = replace(
-                member,
-                origins=existing.origins + member.origins,
-                toc_memberships=existing.toc_memberships + member.toc_memberships,
-            )
+            member = _merge_member_evidence(existing, member)
         by_hash[member.sha256] = member
     return tuple(by_hash[sha256] for sha256 in sorted(by_hash))
+
+
+def _merge_member_evidence(left: APKMember, right: APKMember) -> APKMember:
+    if (
+        replace(
+            left,
+            origins=right.origins,
+            toc_memberships=right.toc_memberships,
+            standalone=right.standalone,
+            signature=right.signature,
+            parser_name=right.parser_name,
+            parser_version=right.parser_version,
+        )
+        != right
+    ):
+        raise ValueError("conflicting metadata for the same APK SHA-256")
+
+    material_signatures = {
+        (signature.state, signature.current_signer_sha256s)
+        for signature in (left.signature, right.signature)
+        if signature.state != "unavailable"
+    }
+    if len(material_signatures) > 1:
+        raise ValueError("conflicting signature verification for the same APK SHA-256")
+    signature_source = min(
+        (left, right),
+        key=lambda member: (
+            member.signature.state == "unavailable",
+            member.signature_observation_id,
+        ),
+    )
+    manifest_source = min(
+        (left, right), key=lambda member: member.manifest_observation_id
+    )
+    combined = left.with_evidence_from(right)
+    return replace(
+        manifest_source,
+        signature=signature_source.signature,
+        origins=combined.origins,
+        toc_memberships=combined.toc_memberships,
+        standalone=combined.standalone,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +95,12 @@ class BuildCandidate:
         members = _members_by_hash(self.members)
         if not members:
             raise ValueError("a candidate must contain at least one member")
+        if len(members) > 1:
+            identities = {_verified_identity(member) for member in members}
+            if None in identities or len(identities) != 1:
+                raise ValueError(
+                    "multi-member selection requires one verified APK identity"
+                )
         if not isinstance(self.context, ResolutionContext):
             raise TypeError("invalid resolution context")
         if self.toc_sha256 is not None:
@@ -78,7 +113,8 @@ class BuildCandidate:
         ):
             raise ValueError("invalid candidate TOC variant")
         if any(
-            conflict not in ("base", "split", "variant") for conflict in self.conflicts
+            conflict not in ("base", "signer", "split", "variant")
+            for conflict in self.conflicts
         ):
             raise ValueError("invalid grouping conflict")
         for digest in self.competing_member_sha256s:
@@ -89,7 +125,9 @@ class BuildCandidate:
         if any(len(group) > 1 for group in _slots(members).values()):
             raise ValueError("conflicting base or split members in a snapshot")
         if any(
-            not _belongs_to_variant(member, self.toc_sha256, self.variant_id)
+            not _belongs_to_variant(
+                member, self.toc_sha256, self.variant_id, self.context
+            )
             for member in members
         ) or _incompatible_dimensions(members):
             raise ValueError("conflicting variant metadata in a snapshot")
@@ -149,23 +187,47 @@ class BuildCandidate:
             competing_member_sha256s=self.competing_member_sha256s,
             member_evidence=tuple(
                 BuildMemberEvidence(
-                    member.sha256, member.origins, member.toc_memberships
+                    member.sha256,
+                    member.origins,
+                    member.toc_memberships,
+                    member.standalone,
+                    member.manifest_observation_id,
+                    member.signature_observation_id,
                 )
                 for member in self.members
             ),
         )
 
 
+def _trusted_standalone_base(
+    member: APKMember,
+    toc_sha256: str,
+    variant_id: str | None,
+    context: ResolutionContext,
+) -> bool:
+    return (
+        member.role == "base"
+        and member.standalone_applicable
+        and context.toc_sha256 == toc_sha256
+        and context.variant_id in (None, variant_id)
+        and context.expected_member_sha256s is not None
+        and member.sha256 in context.expected_member_sha256s
+    )
+
+
 def _belongs_to_variant(
-    member: APKMember, toc_sha256: str | None, variant_id: str | None
+    member: APKMember,
+    toc_sha256: str | None,
+    variant_id: str | None,
+    context: ResolutionContext,
 ) -> bool:
     if toc_sha256 is None:
-        return not member.toc_memberships
+        return member.standalone_applicable
     return any(
         item.toc_sha256 == toc_sha256
         and (not item.variant_ids or variant_id in item.variant_ids)
         for item in member.toc_memberships
-    )
+    ) or _trusted_standalone_base(member, toc_sha256, variant_id, context)
 
 
 def _verified_identity(member: APKMember) -> tuple[str, int, tuple[str, ...]] | None:
@@ -211,10 +273,22 @@ def _dependencies(
     required_types: set[str] = set()
     provided_types: set[str] = set()
     unknown = base == "unknown"
+    roles = {
+        member.split_name: member.role
+        for member in members
+        if member.split_name is not None
+    }
+    invalid_config_targets: set[str] = set()
     for member in members:
         dependencies = set(member.uses_splits or ())
         if member.role == "config" and member.config_for_split:
-            dependencies.add(member.config_for_split)
+            config_target = member.config_for_split
+            dependencies.add(config_target)
+            if config_target in roles:
+                if roles[config_target] == "config":
+                    invalid_config_targets.add(config_target)
+                elif roles[config_target] is None:
+                    unknown = True
         if member.split_name is not None:
             graph[member.split_name] = dependencies
         required_names.update(dependencies)
@@ -237,6 +311,7 @@ def _dependencies(
     if missing_types and any(member.split_types is None for member in members):
         unknown = True
         missing_types.clear()
+    missing_names.update(invalid_config_targets)
     if base == "missing" or missing_names or missing_types:
         return "missing", tuple(sorted(missing_names)), tuple(sorted(missing_types))
     try:
@@ -380,7 +455,7 @@ def _slot_candidates(
         )
 
 
-def _unscoped_variants(
+def _profile_variants(
     members: tuple[APKMember, ...], context: ResolutionContext
 ) -> Iterable[tuple[tuple[APKMember, ...], tuple[GroupingConflict, ...]]]:
     eligible = []
@@ -424,14 +499,14 @@ def _variant_candidates(
     unscoped = []
     by_toc: dict[str, list[tuple[APKMember, TOCMembership]]] = defaultdict(list)
     for member in members:
-        if not member.toc_memberships:
+        if member.standalone_applicable:
             unscoped.append(member)
         for membership in member.toc_memberships:
             by_toc[membership.toc_sha256].append((member, membership))
 
     buckets = [
         (group, None, None, conflicts)
-        for group, conflicts in _unscoped_variants(tuple(unscoped), context)
+        for group, conflicts in _profile_variants(tuple(unscoped), context)
     ]
     for toc_sha256, scoped in by_toc.items():
         ids = sorted(
@@ -446,12 +521,27 @@ def _variant_candidates(
         for variant_id in ids:
             group = tuple(
                 member
-                for member, membership in scoped
-                if not membership.variant_ids or variant_id in membership.variant_ids
+                for member in members
+                if _belongs_to_variant(member, toc_sha256, variant_id, context)
             )
+            specific = [
+                member
+                for member, membership in scoped
+                if variant_id in membership.variant_ids
+            ]
+            if context.variant_id not in (None, variant_id) or (
+                specific
+                and all(
+                    _profile_match(member, context.profile) is False
+                    for member in specific
+                )
+            ):
+                selections = _targeting_alternatives(group)
+            else:
+                selections = _profile_variants(group, context)
             buckets.extend(
                 (selection, toc_sha256, variant_id, conflicts)
-                for selection, conflicts in _targeting_alternatives(group)
+                for selection, conflicts in selections
             )
 
     known_incompatible = [
@@ -461,12 +551,25 @@ def _variant_candidates(
         or not _compatible_device_abis(group, context.profile)
         for group, toc_sha256, variant_id, _ in buckets
     ]
+    compatible_expected = [
+        not incompatible
+        and context.expected_member_sha256s is not None
+        and {member.sha256 for member in group} == set(context.expected_member_sha256s)
+        for (group, _, _, _), incompatible in zip(
+            buckets, known_incompatible, strict=True
+        )
+    ]
+    expected_choices = compatible_expected.count(True)
     multiple_choices = known_incompatible.count(False) > 1
     all_hashes = {member.sha256 for member in members}
-    for (group, toc_sha256, variant_id, conflicts), incompatible in zip(
-        buckets, known_incompatible, strict=True
+    for (group, toc_sha256, variant_id, conflicts), incompatible, expected in zip(
+        buckets, known_incompatible, compatible_expected, strict=True
     ):
-        if multiple_choices and not incompatible:
+        if (
+            multiple_choices
+            and not incompatible
+            and not (expected and expected_choices == 1)
+        ):
             conflicts = (*conflicts, "variant")
         group_hashes = {member.sha256 for member in group}
         yield from _slot_candidates(
@@ -480,14 +583,38 @@ def resolve_candidates(
     """Preview groups without joining different or unverified identities."""
     if not isinstance(context, ResolutionContext):
         raise TypeError("invalid resolution context")
-    by_identity = defaultdict(list)
+    verified = defaultdict(lambda: defaultdict(list))
+    unresolved = []
     for member in _members_by_hash(members):
-        by_identity[_verified_identity(member) or member.sha256].append(member)
-    candidates = (
+        identity = _verified_identity(member)
+        if identity is None:
+            unresolved.append(member)
+        else:
+            package, version, signers = identity
+            verified[package, version][signers].append(member)
+
+    candidates = [
         candidate
-        for group in by_identity.values()
-        for candidate in _variant_candidates(tuple(group), context)
-    )
+        for member in unresolved
+        for candidate in _variant_candidates((member,), context)
+    ]
+    for signers_groups in verified.values():
+        all_hashes = {
+            member.sha256 for group in signers_groups.values() for member in group
+        }
+        for group in signers_groups.values():
+            foreign = all_hashes - {member.sha256 for member in group}
+            for candidate in _variant_candidates(tuple(group), context):
+                if foreign:
+                    candidate = replace(
+                        candidate,
+                        conflicts=(*candidate.conflicts, "signer"),
+                        competing_member_sha256s=(
+                            *candidate.competing_member_sha256s,
+                            *foreign,
+                        ),
+                    )
+                candidates.append(candidate)
     return tuple(
         sorted(
             candidates,

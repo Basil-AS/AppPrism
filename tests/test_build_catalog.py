@@ -455,3 +455,283 @@ def test_same_archived_bytes_can_be_reused_in_distinct_verified_tocs(tmp_path):
     for candidate in candidates:
         assert store.get_candidate(store.save(candidate).id) == candidate
     assert store.get_candidate(original.resolution.id) == original
+
+
+def test_standalone_and_toc_evidence_for_same_base_keep_expected_selection():
+    toc = digest("toc")
+    base = apk("base")
+    scoped_base = replace(apk("base"), toc_memberships=(TOCMembership(toc),))
+    feature = apk("feature", role="feature", split_name="feature")
+    context = ResolutionContext(expected_member_sha256s=(base.sha256, feature.sha256))
+
+    candidates = resolve_candidates((base, scoped_base, feature), context)
+    matches = [
+        candidate
+        for candidate in candidates
+        if candidate.snapshot.member_sha256s
+        == tuple(sorted((base.sha256, feature.sha256)))
+    ]
+    assert len(matches) == 1
+    assert matches[0].toc_sha256 is None
+    assert matches[0].resolution.installability == "installable"
+    assert (
+        matches[0].resolution.member_evidence[0].toc_memberships
+        or matches[0].resolution.member_evidence[1].toc_memberships
+    )
+
+
+def test_trusted_toc_expected_hashes_can_pin_a_late_standalone_base():
+    toc = digest("toc")
+    base = apk("base")
+    feature = apk(
+        "feature",
+        role="feature",
+        split_name="feature",
+        toc_memberships=(TOCMembership(toc, ("default",)),),
+    )
+    context = ResolutionContext(
+        toc_sha256=toc,
+        variant_id="default",
+        expected_member_sha256s=(base.sha256, feature.sha256),
+    )
+    candidates = resolve_candidates((feature, base), context)
+    complete = next(
+        candidate
+        for candidate in candidates
+        if candidate.resolution.completeness == "complete"
+    )
+    assert complete.toc_sha256 == toc
+    assert complete.resolution.installability == "installable"
+    assert not next(
+        item for item in complete.members if item.sha256 == base.sha256
+    ).toc_memberships
+
+
+def test_device_filter_precedes_pruning_within_toc_variant():
+    toc = digest("toc")
+    membership = (TOCMembership(toc, ("device",)),)
+    base = apk("base", toc_memberships=membership)
+    feature = apk(
+        "feature",
+        role="feature",
+        split_name="feature",
+        variant=APKVariant(abis=("arm64-v8a",)),
+        toc_memberships=membership,
+    )
+    arm = apk(
+        "arm",
+        role="config",
+        split_name="config.arm64",
+        config_for_split="feature",
+        variant=APKVariant(abis=("arm64-v8a",)),
+        toc_memberships=membership,
+    )
+    x86 = apk(
+        "x86",
+        role="config",
+        split_name="config.x86",
+        config_for_split="",
+        variant=APKVariant(abis=("x86",)),
+        toc_memberships=membership,
+    )
+    context = replace(
+        ARM,
+        toc_sha256=toc,
+        variant_id="device",
+        expected_member_sha256s=(base.sha256, feature.sha256, arm.sha256),
+    )
+
+    candidates = resolve_candidates((base, feature, arm, x86), context)
+    complete = next(
+        candidate
+        for candidate in candidates
+        if candidate.resolution.completeness == "complete"
+    )
+    assert complete.resolution.installability == "installable"
+    assert any(x86 in candidate.members for candidate in candidates)
+
+
+def test_config_targeting_another_config_keeps_dependency_unsatisfied():
+    base = apk("base")
+    first = apk("first", role="config", split_name="config.first", config_for_split="")
+    second = apk(
+        "second",
+        role="config",
+        split_name="config.second",
+        config_for_split="config.first",
+    )
+    members = (base, first, second)
+    context = ResolutionContext(
+        expected_member_sha256s=tuple(item.sha256 for item in members)
+    )
+
+    resolution = resolve_candidates(members, context)[0].resolution
+    assert resolution.dependencies == "missing"
+    assert resolution.missing_splits == ("config.first",)
+    assert resolution.installability == "blocked"
+
+
+def test_signed_candidates_preserve_competing_foreign_signer_hashes():
+    base = apk("base")
+    feature = apk(
+        "feature",
+        role="feature",
+        split_name="feature",
+        signature=SignatureVerification("valid", (digest("different signer"),)),
+    )
+    candidates = resolve_candidates((base, feature))
+    assert len(candidates) == 2
+    for candidate in candidates:
+        assert candidate.resolution.conflicts == ("signer",)
+        assert set(candidate.resolution.competing_member_sha256s) == {
+            base.sha256,
+            feature.sha256,
+        } - set(candidate.snapshot.member_sha256s)
+
+
+@pytest.mark.parametrize("state", ["unavailable", "invalid", "unsigned"])
+def test_direct_candidate_cannot_build_unverified_multi_member_selection(state):
+    from appprism.builds import BuildCandidate
+
+    base = apk("base")
+    feature = apk(
+        "feature",
+        role="feature",
+        split_name="feature",
+        signature=SignatureVerification(state),
+    )
+    with pytest.raises(ValueError, match="verified"):
+        BuildCandidate((base, feature))
+    assert BuildCandidate((feature,)).resolution.signatures == (state,)
+
+
+def test_reconcile_new_base_with_previously_saved_split_after_reopen(tmp_path):
+    catalog = Catalog(tmp_path)
+    split = apk("split", role="feature", split_name="feature")
+    seed_blob(catalog, split, "split")
+    first = resolve_candidates((split,))[0]
+    BuildStore(catalog.database_path).save(first)
+    base = apk("base")
+    seed_blob(catalog, base, "base")
+    reopened = BuildStore(Catalog(tmp_path).database_path)
+
+    (assembled,) = reopened.reconcile((base,))
+    assert set(assembled.members) == {base, split}
+    reopened.save(assembled)
+    assert assembled.snapshot.id != first.snapshot.id
+    assert reopened.get_candidate(first.resolution.id) == first
+    assert reopened.get_candidate(assembled.resolution.id) == assembled
+
+
+def test_retry_signature_verification_for_same_bytes_retains_both_attempts(tmp_path):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    first_attempt = SignatureVerification(
+        "unavailable",
+        verifier_name="synthetic verifier",
+        verifier_version="1",
+        provenance_id="first-job",
+    )
+    unavailable = apk("base", signature=first_attempt)
+    seed_blob(catalog, unavailable, "base")
+    first = resolve_candidates((unavailable,))[0]
+    store.save(first)
+    second_attempt = replace(
+        SIGNER,
+        verifier_name="synthetic verifier",
+        verifier_version="2",
+        provenance_id="second-job",
+    )
+    verified = replace(unavailable, signature=second_attempt)
+    second = resolve_candidates((verified,))[0]
+    store.save(second)
+
+    assert second.snapshot == first.snapshot
+    assert second.resolution.id != first.resolution.id
+    assert first.resolution.member_evidence[0].signature_observation_id != (
+        second.resolution.member_evidence[0].signature_observation_id
+    )
+    with sqlite3.connect(catalog.database_path) as connection:
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM apk_signature_observations"
+            ).fetchone()[0]
+            == 2
+        )
+    reopened = BuildStore(catalog.database_path)
+    assert reopened.get_candidate(first.resolution.id) == first
+    assert reopened.get_candidate(second.resolution.id) == second
+
+
+def test_future_catalog_schema_is_rejected_without_writes(tmp_path):
+    path = tmp_path / "catalog.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.executescript(
+            "PRAGMA user_version = 999; CREATE TABLE future_data (value TEXT);"
+        )
+    prior = path.read_bytes()
+    with pytest.raises(ValueError, match="unsupported catalog schema"):
+        BuildStore(path)
+    assert path.read_bytes() == prior
+
+
+def test_explicit_parser_revisions_can_observe_same_archived_member(tmp_path):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    base = apk("base", parser_name="synthetic manifest parser", parser_version="1")
+    improved = replace(base, role=None, parser_version="2")
+    seed_blob(catalog, base, "base")
+    first = resolve_candidates((base,))[0]
+    second = resolve_candidates((improved,))[0]
+
+    store.save(first)
+    store.save(second)
+    assert first.snapshot == second.snapshot
+    assert first.resolution.id != second.resolution.id
+    assert store.get_candidate(first.resolution.id) == first
+    assert store.get_candidate(second.resolution.id) == second
+
+
+def test_profile_can_choose_toc_variant_when_all_other_specific_members_disagree():
+    toc = digest("toc")
+    base = apk("base", toc_memberships=(TOCMembership(toc),))
+    arm = apk(
+        "arm",
+        role="config",
+        config_for_split="",
+        split_name="config.arm64",
+        variant=APKVariant(abis=("arm64-v8a",)),
+        toc_memberships=(TOCMembership(toc, ("arm",)),),
+    )
+    x86 = replace(
+        arm,
+        sha256=digest("x86"),
+        split_name="config.x86",
+        variant=APKVariant(abis=("x86",)),
+        toc_memberships=(TOCMembership(toc, ("x86",)),),
+    )
+
+    candidates = resolve_candidates((base, arm, x86), ARM)
+    assert {
+        candidate.resolution.variant_id: candidate.resolution.variant
+        for candidate in candidates
+    } == {
+        "arm": "selected",
+        "x86": "incompatible",
+    }
+
+
+def test_reconcile_uses_explicit_manifest_revision_for_the_same_bytes(tmp_path):
+    catalog = Catalog(tmp_path)
+    store = BuildStore(catalog.database_path)
+    original = apk("base", parser_name="synthetic manifest parser", parser_version="1")
+    improved = replace(original, role=None, parser_version="2")
+    seed_blob(catalog, original, "base")
+    first = resolve_candidates((original,))[0]
+    store.save(first)
+
+    (second,) = store.reconcile((improved,))
+    store.save(second)
+    assert second.members == (improved,)
+    assert second.snapshot == first.snapshot
+    assert store.get_candidate(first.resolution.id) == first

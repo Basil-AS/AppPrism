@@ -2,12 +2,15 @@
 
 import json
 import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
 
-from appprism.builds import BuildCandidate
+from appprism.builds import BuildCandidate, resolve_candidates
 from appprism.db import initialize, query, transaction
 from appprism.models import (
+    BUILD_RESOLUTION_VERSION,
     APKMember,
     APKOrigin,
     APKVariant,
@@ -24,6 +27,19 @@ def _json(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+_RESOLVED_MEMBERS = """
+    SELECT DISTINCT manifest.metadata, signature.result, selected.evidence, selected.member_sha256,
+           manifest.id AS manifest_id, signature.id AS signature_id
+    FROM build_resolution_members AS selected
+    JOIN apk_manifest_observations AS manifest
+      ON manifest.id = selected.manifest_observation_id
+     AND manifest.member_sha256 = selected.member_sha256
+    JOIN apk_signature_observations AS signature
+      ON signature.id = selected.signature_observation_id
+     AND signature.member_sha256 = selected.member_sha256
+"""
+
+
 class BuildStore:
     """Store parsed metadata against blobs already present in the exact-byte catalog."""
 
@@ -35,25 +51,41 @@ class BuildStore:
         """Append a considered selection, or return the existing record on retry."""
         snapshot = candidate.snapshot
         resolution = candidate.resolution
-        if resolution.identity == "conflicting":
-            raise ValueError("conflicting APK identities in selected membership")
         selection = _json(asdict(resolution))
+        resolution_id = resolution.id
 
         with transaction(self.database_path) as connection:
             for member in candidate.members:
                 self._save_member(connection, member)
             self._save_snapshot(connection, snapshot)
-            connection.execute(
+            inserted = connection.execute(
                 """INSERT INTO build_resolutions (id, snapshot_id, version, selection)
                    VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
-                (resolution.id, snapshot.id, resolution.version, selection),
+                (resolution_id, snapshot.id, resolution.version, selection),
             )
-            row = connection.execute(
-                "SELECT snapshot_id, version, selection FROM build_resolutions WHERE id = ?",
-                (resolution.id,),
-            ).fetchone()
-            if tuple(row) != (snapshot.id, resolution.version, selection):
-                raise ValueError("conflicting build resolution data")
+            if inserted.rowcount:
+                connection.executemany(
+                    """INSERT INTO build_resolution_members
+                       (resolution_id, member_sha256, manifest_observation_id,
+                        signature_observation_id, evidence) VALUES (?, ?, ?, ?, ?)""",
+                    (
+                        (
+                            resolution_id,
+                            evidence.sha256,
+                            evidence.manifest_observation_id,
+                            evidence.signature_observation_id,
+                            _json(asdict(evidence)),
+                        )
+                        for evidence in resolution.member_evidence
+                    ),
+                )
+            else:
+                row = connection.execute(
+                    "SELECT snapshot_id, version, selection FROM build_resolutions WHERE id = ?",
+                    (resolution_id,),
+                ).fetchone()
+                if tuple(row) != (snapshot.id, resolution.version, selection):
+                    raise ValueError("conflicting build resolution data")
         return resolution
 
     @staticmethod
@@ -68,26 +100,62 @@ class BuildStore:
         for origin in member.origins:
             BuildStore._check_origin(connection, member.sha256, origin)
 
-        metadata = asdict(member)
-        del metadata["origins"]
-        del metadata["toc_memberships"]
-        serialized = _json(metadata)
+        connection.execute(
+            "INSERT INTO apk_members (sha256) VALUES (?) ON CONFLICT DO NOTHING",
+            (member.sha256,),
+        )
         if member.package_name is not None:
             connection.execute(
                 "INSERT INTO applications (package_name) VALUES (?) ON CONFLICT DO NOTHING",
                 (member.package_name,),
             )
+        BuildStore._save_manifest(connection, member)
+        result = _json(asdict(member.signature))
+        signature_id = member.signature_observation_id
         connection.execute(
-            """INSERT INTO apk_members (sha256, package_name, metadata)
-               VALUES (?, ?, ?) ON CONFLICT(sha256) DO NOTHING""",
-            (member.sha256, member.package_name, serialized),
+            """INSERT INTO apk_signature_observations (id, member_sha256, result)
+               VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+            (signature_id, member.sha256, result),
         )
         stored = connection.execute(
-            "SELECT package_name, metadata FROM apk_members WHERE sha256 = ?",
-            (member.sha256,),
+            "SELECT member_sha256, result FROM apk_signature_observations WHERE id = ?",
+            (signature_id,),
         ).fetchone()
-        if tuple(stored) != (member.package_name, serialized):
-            raise ValueError("conflicting metadata for the same APK SHA-256")
+        if tuple(stored) != (member.sha256, result):
+            raise ValueError("conflicting signature verification observation")
+
+    @staticmethod
+    def _save_manifest(connection: sqlite3.Connection, member: APKMember) -> None:
+        manifest_id = member.manifest_observation_id
+        parser_key = _json((member.parser_name, member.parser_version))
+        metadata = _json(member.manifest_observation())
+        version = (
+            str(member.long_version_code)
+            if member.long_version_code is not None
+            else None
+        )
+        connection.execute(
+            """INSERT INTO apk_manifest_observations
+                   (id, member_sha256, parser_key, package_name, long_version_code, metadata)
+               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(member_sha256, parser_key) DO NOTHING""",
+            (
+                manifest_id,
+                member.sha256,
+                parser_key,
+                member.package_name,
+                version,
+                metadata,
+            ),
+        )
+        stored = connection.execute(
+            """SELECT id, package_name, long_version_code, metadata FROM apk_manifest_observations
+               WHERE member_sha256 = ? AND parser_key = ?""",
+            (member.sha256, parser_key),
+        ).fetchone()
+        if tuple(stored) != (manifest_id, member.package_name, version, metadata):
+            raise ValueError(
+                "conflicting metadata for the same APK SHA-256 and parser version"
+            )
 
     @staticmethod
     def _check_origin(
@@ -145,6 +213,53 @@ class BuildStore:
             ):
                 raise ValueError("conflicting build snapshot data")
 
+    def reconcile(
+        self, new_members: Iterable[APKMember], context: ResolutionContext | None = None
+    ) -> tuple[BuildCandidate, ...]:
+        """Resolve new observations with archived candidates for their package and version."""
+        pending: dict[str, list[APKMember]] = defaultdict(list)
+        identities = set()
+        for member in new_members:
+            pending[member.sha256].append(member)
+            if (
+                member.package_name is not None
+                and member.long_version_code is not None
+                and member.signature.state == "valid"
+            ):
+                identities.add((member.package_name, str(member.long_version_code)))
+
+        archived = []
+        for sha256, observations in pending.items():
+            for row in query(
+                self.database_path,
+                _RESOLVED_MEMBERS + " WHERE manifest.member_sha256 = ?",
+                (sha256,),
+            ):
+                old = _read_member(row)
+                observations = [
+                    member.with_evidence_from(old) for member in observations
+                ]
+            pending[sha256] = observations
+        for identity in sorted(identities):
+            rows = query(
+                self.database_path,
+                _RESOLVED_MEMBERS
+                + " WHERE manifest.package_name = ? AND manifest.long_version_code = ?",
+                identity,
+            )
+            archived.extend(
+                _read_member(row) for row in rows if row["member_sha256"] not in pending
+            )
+        members = [
+            member for observations in pending.values() for member in observations
+        ]
+        members.extend(archived)
+        return (
+            resolve_candidates(members)
+            if context is None
+            else resolve_candidates(members, context)
+        )
+
     def get_snapshot(self, snapshot_id: str) -> BuildSnapshot | None:
         rows = query(
             self.database_path,
@@ -172,29 +287,24 @@ class BuildStore:
         if not rows:
             return None
         row = rows[0]
-        if row["version"] != 1:
+        if row["version"] != BUILD_RESOLUTION_VERSION:
             raise ValueError("unsupported build resolution version")
         snapshot = self.get_snapshot(row["snapshot_id"])
         if snapshot is None:
             raise ValueError("build resolution references a missing snapshot")
 
         selection = json.loads(row["selection"])
-        evidence = {item["sha256"]: item for item in selection["member_evidence"]}
         context_data = selection["context"]
         if context_data["profile"] is not None:
             context_data["profile"] = DeviceProfile(**context_data["profile"])
         members = query(
             self.database_path,
-            """SELECT member.sha256, member.package_name, member.metadata
-               FROM build_snapshot_members AS selected
-               JOIN apk_members AS member ON member.sha256 = selected.member_sha256
-               WHERE selected.snapshot_id = ? ORDER BY member.sha256""",
-            (snapshot.id,),
+            _RESOLVED_MEMBERS
+            + " WHERE selected.resolution_id = ? ORDER BY selected.member_sha256",
+            (resolution_id,),
         )
         candidate = BuildCandidate(
-            tuple(
-                _read_member(member, evidence[member["sha256"]]) for member in members
-            ),
+            tuple(map(_read_member, members)),
             context=ResolutionContext(**context_data),
             toc_sha256=selection["toc_sha256"],
             variant_id=selection["variant_id"],
@@ -206,26 +316,32 @@ class BuildStore:
             candidate.snapshot != snapshot
             or resolution.id != resolution_id
             or _json(asdict(resolution)) != row["selection"]
-            or resolution.identity == "conflicting"
         ):
             raise ValueError("build resolution failed its identity check")
         return candidate
 
 
-def _read_member(row: sqlite3.Row, evidence: dict) -> APKMember:
+def _read_member(row: sqlite3.Row) -> APKMember:
+    evidence = json.loads(row["evidence"])
     metadata = json.loads(row["metadata"])
-    if (
-        metadata["sha256"] != row["sha256"]
-        or metadata["package_name"] != row["package_name"]
-    ):
-        raise ValueError("archived APK member failed its identity check")
-    metadata["signature"] = SignatureVerification(**metadata["signature"])
     if metadata["variant"] is not None:
         metadata["variant"] = APKVariant(**metadata["variant"])
-    return APKMember(
+    member = APKMember(
         **metadata,
+        signature=SignatureVerification(**json.loads(row["result"])),
         origins=tuple(APKOrigin(**origin) for origin in evidence["origins"]),
         toc_memberships=tuple(
             TOCMembership(**membership) for membership in evidence["toc_memberships"]
         ),
+        standalone=evidence["standalone"],
     )
+    if (
+        member.sha256 != row["member_sha256"]
+        or member.sha256 != evidence["sha256"]
+        or member.manifest_observation_id != row["manifest_id"]
+        or member.manifest_observation_id != evidence["manifest_observation_id"]
+        or member.signature_observation_id != row["signature_id"]
+        or member.signature_observation_id != evidence["signature_observation_id"]
+    ):
+        raise ValueError("archived APK member failed its identity check")
+    return member

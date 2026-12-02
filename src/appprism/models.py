@@ -1,9 +1,11 @@
 """Small immutable records used by the local artifact catalog."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 ContainerKind = Literal["apk", "bundletool_apks", "sai_apks", "xapk", "apkm"]
@@ -68,7 +70,8 @@ DependencyStatus = Literal["satisfied", "missing", "unknown", "cyclic"]
 VariantStatus = Literal["selected", "ambiguous", "incompatible"]
 Completeness = Literal["complete", "partial", "conflicting", "unknown"]
 Installability = Literal["installable", "blocked", "unknown"]
-GroupingConflict = Literal["base", "split", "variant"]
+GroupingConflict = Literal["base", "signer", "split", "variant"]
+BUILD_RESOLUTION_VERSION = 2
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -106,6 +109,14 @@ def _normalize(record, field, validate, *, ordered=False):
         object.__setattr__(record, field, _values(values, validate, ordered=ordered))
 
 
+def _tool_identity(name: str | None, version: str | None) -> None:
+    if (name is None) != (version is None):
+        raise ValueError("tool name and version must be specified together")
+    if name is not None:
+        _text(name)
+        _text(version)
+
+
 @dataclass(frozen=True, slots=True)
 class APKOrigin:
     """An import event and, for containers, its exact member path."""
@@ -129,8 +140,14 @@ class SignatureVerification:
     schemes: tuple[str, ...] = ()
     rotation_lineage: tuple[str, ...] = ()
     diagnostics: tuple[str, ...] = ()
+    verifier_name: str | None = None
+    verifier_version: str | None = None
+    provenance_id: str | None = None
 
     def __post_init__(self):
+        _tool_identity(self.verifier_name, self.verifier_version)
+        if self.provenance_id is not None:
+            _text(self.provenance_id)
         if self.state not in ("valid", "invalid", "unsigned", "unavailable"):
             raise ValueError("unknown signature verification state")
         for field in (
@@ -230,8 +247,14 @@ class APKMember:
     signature: SignatureVerification = SignatureVerification()
     origins: tuple[APKOrigin, ...] = ()
     toc_memberships: tuple[TOCMembership, ...] = ()
+    standalone: bool = False
+    parser_name: str | None = None
+    parser_version: str | None = None
 
     def __post_init__(self):
+        _tool_identity(self.parser_name, self.parser_version)
+        if type(self.standalone) is not bool:
+            raise ValueError("standalone applicability must be a boolean")
         validate_sha256(self.sha256)
         if self.version_name is not None and not isinstance(self.version_name, str):
             raise ValueError("version name must be text")
@@ -272,6 +295,47 @@ class APKMember:
 
         object.__setattr__(
             self, "toc_memberships", _normalize_toc_memberships(self.toc_memberships)
+        )
+
+        object.__setattr__(
+            self,
+            "standalone",
+            bool(self.toc_memberships)
+            and (
+                self.standalone
+                or any(origin.member_path is None for origin in self.origins)
+            ),
+        )
+
+    @property
+    def standalone_applicable(self) -> bool:
+        return self.standalone or not self.toc_memberships
+
+    def with_evidence_from(self, other: APKMember) -> APKMember:
+        """Keep this observation and attach another observation's contextual evidence."""
+        if self.sha256 != other.sha256:
+            raise ValueError("APK evidence must reference the same SHA-256")
+        return replace(
+            self,
+            origins=self.origins + other.origins,
+            toc_memberships=self.toc_memberships + other.toc_memberships,
+            standalone=self.standalone_applicable or other.standalone_applicable,
+        )
+
+    def manifest_observation(self) -> dict:
+        metadata = asdict(self)
+        for field in ("signature", "origins", "toc_memberships", "standalone"):
+            del metadata[field]
+        return metadata
+
+    @property
+    def manifest_observation_id(self) -> str:
+        return versioned_id("apk-manifest-observation", 1, self.manifest_observation())
+
+    @property
+    def signature_observation_id(self) -> str:
+        return versioned_id(
+            "apk-signature-observation", 1, (self.sha256, asdict(self.signature))
         )
 
 
@@ -352,6 +416,9 @@ class BuildMemberEvidence:
     sha256: str
     origins: tuple[APKOrigin, ...]
     toc_memberships: tuple[TOCMembership, ...]
+    standalone: bool
+    manifest_observation_id: str
+    signature_observation_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,7 +441,7 @@ class BuildResolution:
     conflicts: tuple[GroupingConflict, ...]
     competing_member_sha256s: tuple[str, ...]
     member_evidence: tuple[BuildMemberEvidence, ...]
-    version: int = 1
+    version: int = BUILD_RESOLUTION_VERSION
 
     @property
     def id(self) -> str:

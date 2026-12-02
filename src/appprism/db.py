@@ -38,9 +38,23 @@ CREATE TABLE IF NOT EXISTS applications (
     package_name TEXT PRIMARY KEY
 );
 CREATE TABLE IF NOT EXISTS apk_members (
-    sha256 TEXT PRIMARY KEY REFERENCES blobs(sha256),
+    sha256 TEXT PRIMARY KEY REFERENCES blobs(sha256)
+);
+CREATE TABLE IF NOT EXISTS apk_manifest_observations (
+    id TEXT PRIMARY KEY,
+    member_sha256 TEXT NOT NULL REFERENCES apk_members(sha256),
+    parser_key TEXT NOT NULL,
     package_name TEXT REFERENCES applications(package_name),
-    metadata TEXT NOT NULL CHECK(json_valid(metadata))
+    long_version_code TEXT,
+    metadata TEXT NOT NULL CHECK(json_valid(metadata)),
+    UNIQUE(member_sha256, parser_key)
+);
+CREATE INDEX IF NOT EXISTS apk_manifests_by_package_version
+    ON apk_manifest_observations(package_name, long_version_code);
+CREATE TABLE IF NOT EXISTS apk_signature_observations (
+    id TEXT PRIMARY KEY,
+    member_sha256 TEXT NOT NULL REFERENCES apk_members(sha256),
+    result TEXT NOT NULL CHECK(json_valid(result))
 );
 CREATE TABLE IF NOT EXISTS build_snapshots (
     id TEXT PRIMARY KEY,
@@ -59,6 +73,16 @@ CREATE TABLE IF NOT EXISTS build_resolutions (
 );
 CREATE INDEX IF NOT EXISTS build_resolutions_by_snapshot
     ON build_resolutions(snapshot_id, id);
+CREATE TABLE IF NOT EXISTS build_resolution_members (
+    resolution_id TEXT NOT NULL REFERENCES build_resolutions(id),
+    member_sha256 TEXT NOT NULL REFERENCES apk_members(sha256),
+    manifest_observation_id TEXT NOT NULL REFERENCES apk_manifest_observations(id),
+    signature_observation_id TEXT NOT NULL REFERENCES apk_signature_observations(id),
+    evidence TEXT NOT NULL CHECK(json_valid(evidence)),
+    PRIMARY KEY (resolution_id, member_sha256)
+);
+CREATE INDEX IF NOT EXISTS build_resolution_members_by_manifest
+    ON build_resolution_members(manifest_observation_id);
 """
 
 
@@ -66,7 +90,9 @@ def initialize(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with transaction(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version < 1:
+        if version > 1:
+            raise ValueError(f"unsupported catalog schema version {version}")
+        if version == 0:
             for statement in (SCHEMA + _BUILD_SCHEMA).split(";"):
                 if statement.strip():
                     connection.execute(statement)
