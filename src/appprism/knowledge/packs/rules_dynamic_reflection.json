@@ -1,0 +1,212 @@
+[
+  {
+    "id": "dyn.dex_class_loader",
+    "category_id": "dynamic_code",
+    "claim": "Instantiates DexClassLoader for dynamic DEX loading",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "dalvik.system.DexClassLoader#<init>(java.lang.String,java.lang.String,java.lang.String,java.lang.ClassLoader)"
+    }
+  },
+  {
+    "id": "dyn.in_memory_dex_loader",
+    "category_id": "dynamic_code",
+    "claim": "Instantiates InMemoryDexClassLoader for in-memory DEX loading",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": 26,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "dalvik.system.InMemoryDexClassLoader#<init>(java.nio.ByteBuffer,java.lang.ClassLoader)"
+    }
+  },
+  {
+    "id": "dyn.path_class_loader",
+    "category_id": "dynamic_code",
+    "claim": "Instantiates PathClassLoader",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "dalvik.system.PathClassLoader#<init>(java.lang.String,java.lang.ClassLoader)"
+    }
+  },
+  {
+    "id": "dyn.class.for_name",
+    "category_id": "dynamic_code",
+    "claim": "Resolves classes dynamically via Class.forName(String)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.Class#forName(java.lang.String)"
+    }
+  },
+  {
+    "id": "dyn.method.invoke",
+    "category_id": "dynamic_code",
+    "claim": "Invokes methods reflectively via Method.invoke",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.reflect.Method#invoke(java.lang.Object,java.lang.Object[])"
+    }
+  },
+  {
+    "id": "dyn.runtime.exec",
+    "category_id": "dynamic_code",
+    "claim": "Executes OS command via Runtime.exec(String)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.Runtime#exec(java.lang.String)"
+    }
+  },
+  {
+    "id": "dyn.runtime.exec_array",
+    "category_id": "dynamic_code",
+    "claim": "Executes OS command via Runtime.exec(String[])",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.Runtime#exec(java.lang.String[])"
+    }
+  },
+  {
+    "id": "dyn.process_builder.start",
+    "category_id": "dynamic_code",
+    "claim": "Spawns OS process via ProcessBuilder.start()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.ProcessBuilder#start()"
+    }
+  },
+  {
+    "id": "dyn.system.load_library",
+    "category_id": "dynamic_code",
+    "claim": "Loads native library via System.loadLibrary()",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.System#loadLibrary(java.lang.String)"
+    }
+  },
+  {
+    "id": "dyn.system.load_path",
+    "category_id": "dynamic_code",
+    "claim": "Loads native library from explicit filesystem path via System.load()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.lang.System#load(java.lang.String)"
+    }
+  },
+  {
+    "id": "dyn.webview.add_js_interface",
+    "category_id": "dynamic_code",
+    "claim": "Exposes Java object to WebView JavaScript via addJavascriptInterface",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution",
+      "security_config"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.webkit.WebView#addJavascriptInterface(java.lang.Object,java.lang.String)"
+    }
+  }
+]

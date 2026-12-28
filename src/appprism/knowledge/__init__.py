@@ -108,11 +108,20 @@ class KnowledgePack:
         return self.rks_check_count - self.rks_named_check_count
 
 
-def load_core_pack() -> KnowledgePack:
-    """Load and validate the bundled, deterministic core knowledge snapshot."""
-
+def _load_core_pack_cached() -> KnowledgePack:
     raw = json.loads(files(__package__).joinpath("core-v1.json").read_text("utf-8"))
     return validate_pack(raw)
+
+
+_CACHED_CORE_PACK: KnowledgePack | None = None
+
+
+def load_core_pack() -> KnowledgePack:
+    """Load and validate the bundled, deterministic core knowledge snapshot."""
+    global _CACHED_CORE_PACK
+    if _CACHED_CORE_PACK is None:
+        _CACHED_CORE_PACK = _load_core_pack_cached()
+    return _CACHED_CORE_PACK
 
 
 def validate_pack(raw: Mapping[str, Any]) -> KnowledgePack:

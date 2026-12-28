@@ -1,0 +1,344 @@
+[
+  {
+    "id": "anti.debug.is_debugger_connected",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Checks Debug.isDebuggerConnected()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.os.Debug#isDebuggerConnected()"
+    }
+  },
+  {
+    "id": "anti.debug.waiting_for_debugger",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Checks Debug.waitingForDebugger()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.os.Debug#waitingForDebugger()"
+    }
+  },
+  {
+    "id": "anti.play_integrity",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Contains Google Play Integrity API",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.android.play.core.integrity."
+    }
+  },
+  {
+    "id": "anti.safetynet",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Contains legacy SafetyNet Attestation API",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.android.gms.safetynet."
+    }
+  },
+  {
+    "id": "anti.rootbeer",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Contains RootBeer root detection library",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.scottyab.rootbeer."
+    }
+  },
+  {
+    "id": "anti.string.su_xbin",
+    "category_id": "anti_fraud_integrity",
+    "claim": "References /system/xbin/su root path",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "/system/xbin/su"
+    }
+  },
+  {
+    "id": "anti.string.su_bin",
+    "category_id": "anti_fraud_integrity",
+    "claim": "References /system/bin/su root path",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "/system/bin/su"
+    }
+  },
+  {
+    "id": "anti.string.frida_maps",
+    "category_id": "anti_fraud_integrity",
+    "claim": "References /proc/self/maps (often instrumentation detection)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "/proc/self/maps"
+    }
+  },
+  {
+    "id": "anti.string.magisk",
+    "category_id": "anti_fraud_integrity",
+    "claim": "References Magisk package/binary string",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "com.topjohnwu.magisk"
+    }
+  },
+  {
+    "id": "anti.string.xposed",
+    "category_id": "anti_fraud_integrity",
+    "claim": "References Xposed installer package string",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "de.robv.android.xposed.installer"
+    }
+  },
+  {
+    "id": "anti.native.ptrace",
+    "category_id": "native_code",
+    "claim": "Native library imports ptrace (anti-debug or process inspection)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_symbol",
+      "pattern": "ptrace"
+    }
+  },
+  {
+    "id": "anti.native.frida",
+    "category_id": "native_code",
+    "claim": "Native library contains Frida marker string",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_string",
+      "pattern": "frida"
+    }
+  },
+  {
+    "id": "anti.native.magisk",
+    "category_id": "native_code",
+    "claim": "Native library contains Magisk marker string",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_string",
+      "pattern": "magisk"
+    }
+  },
+  {
+    "id": "anti.native.maps",
+    "category_id": "native_code",
+    "claim": "Native library reads /proc/self/maps marker",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_string",
+      "pattern": "/proc/self/maps"
+    }
+  },
+  {
+    "id": "native.import.dlopen",
+    "category_id": "native_code",
+    "claim": "Native library imports dlopen (dynamic native loading)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_symbol",
+      "pattern": "dlopen"
+    }
+  },
+  {
+    "id": "native.import.execve",
+    "category_id": "native_code",
+    "claim": "Native library imports execve / subprocess execution",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_symbol",
+      "pattern": "execve"
+    }
+  },
+  {
+    "id": "native.import.ssl_write",
+    "category_id": "native_code",
+    "claim": "Native library performs TLS I/O directly via OpenSSL/BoringSSL SSL_write",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_symbol",
+      "pattern": "SSL_write"
+    }
+  },
+  {
+    "id": "native.export.jni_onload",
+    "category_id": "native_code",
+    "claim": "Native library exports JNI_OnLoad (may register JNI bindings dynamically)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "dynamic_execution"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_symbol",
+      "pattern": "JNI_OnLoad"
+    }
+  }
+]
