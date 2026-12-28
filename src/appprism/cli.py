@@ -73,11 +73,57 @@ def create_app(
         return {"status": "ok"}
 
     @app.post("/api/session")
-    def exchange_session(request: Request) -> dict[str, str]:
-        token = security.exchange(request.headers.get("x-appprism-bootstrap"))
-        if token is None:
+    def exchange_session(request: Request):
+        from fastapi.responses import JSONResponse
+
+        from appprism.api_security import SESSION_COOKIE_NAME
+
+        pair = security.exchange_session(request.headers.get("x-appprism-bootstrap"))
+        if pair is None:
             raise HTTPException(status_code=401, detail="Invalid or expired bootstrap")
-        return {"access_token": token, "token_type": "bearer"}
+        access_token, cookie_token, csrf_token = pair
+        response = JSONResponse(
+            {
+                "access_token": access_token,
+                "csrf_token": csrf_token,
+                "token_type": "bearer",
+                "version": version("appprism"),
+            }
+        )
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=cookie_token,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return response
+
+    @app.get("/api/session")
+    def resume_session(request: Request) -> dict[str, str]:
+        from appprism.api_security import SESSION_COOKIE_NAME
+
+        resumed = security.resume_from_cookie(request.cookies.get(SESSION_COOKIE_NAME))
+        if resumed is None:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        access_token, csrf_token = resumed
+        return {
+            "access_token": access_token,
+            "csrf_token": csrf_token,
+            "token_type": "bearer",
+            "version": version("appprism"),
+        }
+
+    @app.post("/api/session/logout")
+    def logout_session():
+        from fastapi.responses import JSONResponse
+
+        from appprism.api_security import SESSION_COOKIE_NAME
+
+        security.revoke()
+        response = JSONResponse({"status": "signed_out"})
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        return response
 
     web_root = _web_root()
     if (web_root / "index.html").is_file():

@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import tempfile
 import time
 from contextlib import ExitStack
 from dataclasses import asdict
@@ -77,6 +76,7 @@ def _validate_analysis_document(
         or set(payload["knowledge"]) != {"version", "sha256"}
         or type(payload["knowledge"]["version"]) is not str
         or type(payload["knowledge"]["sha256"]) is not str
+        or payload["knowledge"]["sha256"] != _expected_knowledge_sha256()
         or type(payload["coverage"]) is not dict
         or set(payload["coverage"]) != {"finding_limit", "findings_truncated"}
         or type(payload["coverage"]["finding_limit"]) is not int
@@ -175,14 +175,39 @@ def _validate_analysis_document(
                         "limitations",
                     )
                 )
+                or finding["evidence_tier"] not in {"E0", "E1"}
+                or finding["confidence"] not in {"low", "medium", "high"}
+                or finding["status"] != "candidate"
+                or finding["version_status"]
+                not in {
+                    "not_versioned",
+                    "unknown",
+                    "within_tested_range",
+                    "outside_tested_range",
+                }
+                or (
+                    finding["android_api_min"] is not None
+                    and (
+                        type(finding["android_api_min"]) is not int
+                        or finding["android_api_min"] < 1
+                    )
+                )
                 or not finding["location"].startswith(member["sha256"] + "!")
                 or type(finding["source_ids"]) is not list
+                or any(type(item) is not str for item in finding["source_ids"])
                 or type(finding["data_categories"]) is not list
+                or any(type(item) is not str for item in finding["data_categories"])
             ):
                 raise ValueError("worker finding is invalid")
     if seen_members != expected_members:
         raise ValueError("worker member set is incomplete")
     return payload
+
+
+def _expected_knowledge_sha256() -> str:
+    from appprism.knowledge import load_core_pack
+
+    return load_core_pack().canonical_sha256
 
 
 class FdroidIndexCache:
@@ -197,11 +222,15 @@ class FdroidIndexCache:
         self._index: FdroidIndex | None = None
         self._loaded_at = 0.0
 
-    def get(self) -> FdroidIndex:
+    def get(self, *, include_archive: bool = False) -> FdroidIndex:
         now = time.monotonic()
         with self._lock:
             if self._index is None or now - self._loaded_at >= self.ttl_seconds:
-                index = self.source.refresh()
+                index = (
+                    self.source.refresh(include_archive=True)
+                    if include_archive
+                    else self.source.refresh()
+                )
                 if not index.verified:
                     raise ArtifactImportError("F-Droid index signature is not verified")
                 self._index = index
@@ -213,19 +242,30 @@ class _UploadBodyTooLarge(MultiPartException):
     pass
 
 
+MAX_JSON_BODY_BYTES = 1024 * 1024
+
+
 class UploadBodyLimitMiddleware:
-    """Stop multipart parsing after a fixed total body budget without buffering it."""
+    """Bound both multipart uploads and JSON API bodies without buffering them."""
 
     def __init__(self, app: ASGIApp, *, max_body_bytes: int):
         self.app = app
         self.max_body_bytes = max_body_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not (
-            scope.get("method") == "POST" and scope.get("path") == "/api/v1/import"
-        ):
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        method = scope.get("method", "GET").upper()
+        path = scope.get("path", "")
+        if method in {"GET", "HEAD", "OPTIONS"}:
+            await self.app(scope, receive, send)
+            return
+        limit = (
+            self.max_body_bytes
+            if method == "POST" and path == "/api/v1/import"
+            else MAX_JSON_BODY_BYTES
+        )
         received = 0
         exceeded = False
 
@@ -234,9 +274,9 @@ class UploadBodyLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_body_bytes:
+                if received > limit:
                     exceeded = True
-                    raise _UploadBodyTooLarge("multipart request exceeds upload limit")
+                    raise _UploadBodyTooLarge("request exceeds byte limit")
             return message
 
         async def suppress_after_limit(message: Message) -> None:
@@ -421,8 +461,7 @@ def create_catalog_router(
                     status_code=415, detail="Unsupported artifact extension"
                 )
 
-            fd, temp_name = tempfile.mkstemp(prefix="appprism-upload-", suffix=suffix)
-            temp_path = Path(temp_name)
+            fd, temp_path = store.create_staging_file(suffix)
             size = 0
             try:
                 with os.fdopen(fd, "wb") as destination:
@@ -436,8 +475,10 @@ def create_catalog_router(
                         destination.write(chunk)
                     destination.flush()
                     os.fsync(destination.fileno())
-                imported = store.import_artifact(
-                    temp_path, SourceRecord(source="browser-upload")
+                imported = await asyncio.to_thread(
+                    store.import_artifact,
+                    temp_path,
+                    SourceRecord(source="browser-upload"),
                 )
             except ArtifactImportError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -453,9 +494,9 @@ def create_catalog_router(
         finally:
             await form.close()
 
-    def fdroid_index() -> FdroidIndex:
+    def fdroid_index(*, include_archive: bool = False) -> FdroidIndex:
         try:
-            return fdroid_cache.get()
+            return fdroid_cache.get(include_archive=include_archive)
         except (ArtifactImportError, OSError, RuntimeError, httpx.HTTPError) as exc:
             raise HTTPException(
                 status_code=502, detail="F-Droid index unavailable"
@@ -465,7 +506,7 @@ def create_catalog_router(
     def search_fdroid(payload: dict) -> dict:
         query = payload.get("query")
         if (
-            set(payload) != {"query"}
+            not set(payload) <= {"query", "include_archive"}
             or not isinstance(query, str)
             or not query.strip()
             or len(query) > 200
@@ -473,7 +514,12 @@ def create_catalog_router(
             raise HTTPException(
                 status_code=422, detail="query must be a non-empty string"
             )
-        index = fdroid_index()
+        include_archive = payload.get("include_archive", False)
+        if not isinstance(include_archive, bool):
+            raise HTTPException(
+                status_code=422, detail="include_archive must be a boolean"
+            )
+        index = fdroid_index(include_archive=include_archive)
         items = []
         for app in index.search(query):
             package = app.get("packageName")
@@ -482,8 +528,8 @@ def create_catalog_router(
             items.append(
                 {
                     "package_name": package,
-                    "name": str(app.get("name") or package),
-                    "summary": str(app.get("summary") or ""),
+                    "name": index.app_display_name(app),
+                    "summary": index.app_summary(app),
                     "version_count": len(index.versions(package)),
                 }
             )
@@ -508,6 +554,7 @@ def create_catalog_router(
 
     @router.post("/sources/fdroid/download")
     def download_fdroid(payload: dict) -> dict:
+        store = require_catalog()
         package = payload.get("package_name")
         code = payload.get("version_code")
         if (
@@ -532,9 +579,9 @@ def create_catalog_router(
                 status_code=413, detail="F-Droid APK exceeds the configured byte limit"
             )
         try:
-            with tempfile.TemporaryDirectory(prefix="appprism-fdroid-") as temp_dir:
+            with store.create_staging_dir(prefix="fdroid-") as temp_dir:
                 path = fdroid_cache.source.download(index, version, Path(temp_dir))
-                imported = require_catalog().import_artifact(
+                imported = store.import_artifact(
                     path,
                     SourceRecord(
                         source="fdroid",
@@ -545,7 +592,7 @@ def create_catalog_router(
             raise HTTPException(
                 status_code=502, detail="F-Droid APK download or import failed"
             ) from exc
-        summary = require_catalog().artifact_summary(imported.sha256)
+        summary = store.artifact_summary(imported.sha256)
         if summary is None:
             raise HTTPException(
                 status_code=500, detail="Imported F-Droid artifact is missing"
@@ -557,7 +604,7 @@ def create_catalog_router(
             **asdict(summary),
             "package_name": package,
             "version_code": code,
-            "app_name": str(app.get("name") or package),
+            "app_name": index.app_display_name(app) if app else package,
         }
 
     return router

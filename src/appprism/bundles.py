@@ -36,6 +36,10 @@ class BundleInventory:
     members: tuple[MemberSpec, ...]
 
 
+def _reject_constant(value: str) -> None:
+    raise ArtifactImportError(f"container metadata has invalid JSON constant: {value}")
+
+
 def _read_metadata(archive: ZipFile, info: ZipInfo) -> object:
     if info.file_size > MAX_METADATA_BYTES:
         raise ArtifactImportError(
@@ -55,7 +59,11 @@ def _read_metadata(archive: ZipFile, info: ZipInfo) -> object:
             raise ArtifactImportError(
                 "container metadata exceeds the configured byte limit"
             )
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_constant,
+        )
     except ArtifactImportError:
         raise
     except (
@@ -63,6 +71,7 @@ def _read_metadata(archive: ZipFile, info: ZipInfo) -> object:
         EOFError,
         UnicodeDecodeError,
         json.JSONDecodeError,
+        RecursionError,
         ValueError,
         zipfile.BadZipFile,
         zlib.error,
@@ -146,9 +155,11 @@ def _inspect_xapk(archive: ZipFile, infos: tuple[ZipInfo, ...]) -> BundleInvento
     }
     split_apks = metadata.get("split_apks")
     raw_version = metadata.get("xapk_version")
-    if raw_version not in (None, 1, 2, "1", "2"):
+    if isinstance(raw_version, bool) or raw_version not in (None, 1, 2, "1", "2"):
         raise ArtifactImportError("unsupported XAPK manifest version")
     version = str(raw_version) if raw_version is not None else None
+    pkg_name = metadata.get("package_name")
+    pkg_base = pkg_name.casefold() if isinstance(pkg_name, str) and pkg_name else None
     if version == "2" and split_apks is None:
         raise ArtifactImportError("XAPK v2 manifest is missing split_apks")
     if split_apks is None:
@@ -182,8 +193,11 @@ def _inspect_xapk(archive: ZipFile, infos: tuple[ZipInfo, ...]) -> BundleInvento
                     "XAPK split_apks contains duplicate file or id"
                 )
             listed.append(name)
-            ids.add(split_id.casefold())
-            base_ids += split_id.casefold() == "base"
+            folded = split_id.casefold()
+            ids.add(folded)
+            base_ids += folded == "base" or (
+                pkg_base is not None and folded == pkg_base
+            )
         if base_ids != 1 or set(listed) != set(candidates):
             raise ArtifactImportError(
                 "XAPK split_apks must list every APK member and one base id"

@@ -169,6 +169,7 @@ class Catalog:
         initialize(self.database_path)
         self.database_path.chmod(0o600)
         self._recover_unreferenced_blobs()
+        self._cleanup_stale_staging()
 
     @staticmethod
     def _secure_directory(path: Path) -> None:
@@ -186,6 +187,22 @@ class Catalog:
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
+
+    @staticmethod
+    def _is_os_metadata(name: str) -> bool:
+        return name == ".DS_Store" or name.startswith("._")
+
+    def _cleanup_stale_staging(self) -> None:
+        import shutil
+
+        for entry in list(self.staging_root.iterdir()):
+            if entry.is_symlink():
+                entry.unlink(missing_ok=True)
+            elif entry.name.startswith(("import-", "upload-", "fdroid-")):
+                if entry.is_dir():
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    entry.unlink(missing_ok=True)
 
     def _recover_unreferenced_blobs(self) -> None:
         """Sweep only while holding SQLite's write lock, shared with importers."""
@@ -222,11 +239,15 @@ class Catalog:
                 path.chmod(0o600)
 
             for shard in list(self.blob_root.iterdir()):
+                if self._is_os_metadata(shard.name) and not shard.is_symlink():
+                    continue
                 if shard.is_symlink() or not shard.is_dir():
                     raise ArtifactImportError("blob shard must be a regular directory")
                 shard.chmod(0o700)
                 changed = False
                 for path in list(shard.iterdir()):
+                    if self._is_os_metadata(path.name) and not path.is_symlink():
+                        continue
                     if path.is_symlink():
                         if path.name in references:
                             raise ArtifactImportError(
@@ -288,6 +309,14 @@ class Catalog:
             except OSError as exc:
                 raise ArtifactImportError(f"cannot inspect container: {exc}") from exc
 
+            existing_checks: dict[str, tuple[str, int]] = {}
+            for digest in staged:
+                target = self._blob_path(digest)
+                if target.exists() and not target.is_symlink():
+                    file_stat = target.lstat()
+                    if stat.S_ISREG(file_stat.st_mode) and file_stat.st_nlink == 1:
+                        existing_checks[digest] = _digest_file(target)
+
             event_id = str(uuid4())
             imported_at = datetime.now(UTC).isoformat(timespec="microseconds")
             sync_directories: set[Path] = set()
@@ -324,7 +353,9 @@ class Catalog:
                                 raise ArtifactImportError(
                                     "content-addressed blob must be a regular private file"
                                 )
-                            existing_digest, existing_size = _digest_file(target)
+                            existing_digest, existing_size = existing_checks.get(
+                                digest, _digest_file(target)
+                            )
                             if existing_digest == digest and existing_size == size:
                                 target.chmod(0o600)
                             else:
@@ -397,6 +428,80 @@ class Catalog:
             raise ValueError("digest must be a lowercase SHA-256 hex string")
         relative = PurePosixPath("blobs", "sha256", digest[:2], digest)
         return self.data_dir.joinpath(*relative.parts)
+
+    def create_staging_file(self, suffix: str) -> tuple[int, Path]:
+        """Allocate a mode-0600 temporary file inside the private staging directory."""
+        self._secure_directory(self.staging_root)
+        fd, name = tempfile.mkstemp(
+            prefix="upload-", suffix=suffix, dir=self.staging_root
+        )
+        os.fchmod(fd, 0o600)
+        return fd, Path(name)
+
+    def create_staging_dir(
+        self, prefix: str = "fdroid-"
+    ) -> tempfile.TemporaryDirectory:
+        """Allocate a mode-0700 temporary directory inside private staging."""
+        self._secure_directory(self.staging_root)
+        return tempfile.TemporaryDirectory(prefix=prefix, dir=self.staging_root)
+
+    def delete_artifact(self, digest: str) -> bool:
+        """Remove a top-level artifact's provenance and unlink now-unreferenced blobs."""
+        if not _DIGEST_RE.fullmatch(digest):
+            return False
+        with transaction(self.database_path) as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM provenance_events WHERE blob_sha256 = ? LIMIT 1",
+                (digest,),
+            ).fetchone()
+            if exists is None:
+                return False
+            connection.execute(
+                "DELETE FROM provenance_events WHERE blob_sha256 = ?", (digest,)
+            )
+            in_container = connection.execute(
+                "SELECT 1 FROM artifact_members WHERE member_sha256 = ? LIMIT 1",
+                (digest,),
+            ).fetchone()
+            if in_container is None:
+                connection.execute(
+                    "DELETE FROM artifact_members WHERE parent_sha256 = ?", (digest,)
+                )
+            connection.execute(
+                "DELETE FROM analysis_jobs WHERE artifact_sha256 = ?", (digest,)
+            )
+            connection.execute(
+                "DELETE FROM analysis_runs WHERE artifact_sha256 = ? AND parent_run_id IS NOT NULL",
+                (digest,),
+            )
+            connection.execute(
+                "DELETE FROM analysis_runs WHERE artifact_sha256 = ?", (digest,)
+            )
+        self.gc_orphan_blobs()
+        return True
+
+    def gc_orphan_blobs(self) -> int:
+        """Delete blobs no longer referenced by provenance, containers, runs, or builds."""
+        removed = 0
+        with transaction(self.database_path) as connection:
+            orphans = connection.execute(
+                """SELECT b.sha256 FROM blobs b
+                   WHERE NOT EXISTS (SELECT 1 FROM provenance_events p WHERE p.blob_sha256 = b.sha256)
+                     AND NOT EXISTS (SELECT 1 FROM artifact_members m WHERE m.member_sha256 = b.sha256 OR m.parent_sha256 = b.sha256)
+                     AND NOT EXISTS (SELECT 1 FROM analysis_runs r WHERE r.artifact_sha256 = b.sha256)
+                     AND NOT EXISTS (SELECT 1 FROM analysis_jobs j WHERE j.artifact_sha256 = b.sha256)
+                     AND NOT EXISTS (SELECT 1 FROM apk_members a WHERE a.sha256 = b.sha256)"""
+            ).fetchall()
+            for row in orphans:
+                digest = row["sha256"]
+                connection.execute("DELETE FROM blobs WHERE sha256 = ?", (digest,))
+                path = self._blob_path(digest)
+                if path.exists() and not path.is_symlink():
+                    path.unlink(missing_ok=True)
+                    removed += 1
+                    if path.parent.exists() and not any(path.parent.iterdir()):
+                        path.parent.rmdir()
+        return removed
 
     def get_artifact(self, digest: str) -> Artifact | None:
         if not _DIGEST_RE.fullmatch(digest):
@@ -473,13 +578,24 @@ class Catalog:
         if self.get_artifact(digest) is None:
             raise KeyError(digest)
         path = self._blob_path(digest)
-        if not path.is_file() or path.is_symlink():
-            raise OSError("catalog blob is missing or not a regular file")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise OSError("catalog blob is not a regular file")
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            raise OSError("catalog blob is missing or not a regular file") from exc
         return path
 
     def read_blob(self, digest: str) -> bytes:
         path = self.blob_path(digest)
-        data = path.read_bytes()
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags)
+        with os.fdopen(fd, "rb") as stream:
+            data = stream.read()
         if hashlib.sha256(data).hexdigest() != digest:
             raise OSError("content-addressed blob failed its SHA-256 check")
         return data

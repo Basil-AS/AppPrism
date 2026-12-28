@@ -207,6 +207,9 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
             }
             for member in job.member_sha256
         ]
+        from appprism.knowledge import load_core_pack
+
+        pack = load_core_pack()
         document = {
             "schema_version": 1,
             "config_sha256": analysis_config_sha256(),
@@ -214,7 +217,7 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
             if len(job.member_sha256) == 1
             else None,
             "parser": {"name": "Androguard", "version": "4.1.4"},
-            "knowledge": {"version": "core-v1", "sha256": "2" * 64},
+            "knowledge": {"version": pack.version, "sha256": pack.canonical_sha256},
             "status": "completed",
             "coverage": {"finding_limit": 5000, "findings_truncated": False},
             "members": members,
