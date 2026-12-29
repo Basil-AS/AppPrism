@@ -236,7 +236,35 @@ def _probe_container_cli(binary_name: str, image_tag: str) -> WorkerReadiness | 
 
 
 def _probe_bwrap() -> WorkerReadiness | None:
-    if sys.platform != "linux" or not shutil.which("bwrap"):
+    if sys.platform != "linux":
+        return None
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        return None
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+    try:
+        code, _out, _err = _run_bounded(
+            [
+                bwrap,
+                "--unshare-net",
+                "--unshare-pid",
+                "--die-with-parent",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/tmp",
+                "--",
+                "/bin/true",
+            ],
+            env=env,
+            cwd="/",
+            timeout=3.0,
+            stdout_cap=1024,
+        )
+        if code != 0:
+            return None
+    except (OSError, ValueError, TimeoutError, _OutputLimitError):
         return None
     return WorkerReadiness(
         available=True,
@@ -505,7 +533,9 @@ def _run_process_sandbox(
         if use_bwrap:
             bwrap = shutil.which("bwrap")
             assert bwrap
-            env["APPPRISM_INPUT_DIR"] = "/input"
+            env["APPPRISM_INPUT_DIR"] = "/tmp/input"
+            env["HOME"] = "/tmp/work"
+            env["TMPDIR"] = "/tmp/work"
             cmd = [
                 bwrap,
                 "--unshare-net",
@@ -514,12 +544,16 @@ def _run_process_sandbox(
                 "--ro-bind",
                 "/",
                 "/",
+                "--tmpfs",
+                "/tmp",
                 "--ro-bind",
                 str(input_dir),
-                "/input",
+                "/tmp/input",
                 "--bind",
                 work_dir,
-                work_dir,
+                "/tmp/work",
+                "--chdir",
+                "/tmp/work",
                 "--proc",
                 "/proc",
                 "--dev",

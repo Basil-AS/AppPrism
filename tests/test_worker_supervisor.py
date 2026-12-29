@@ -442,3 +442,53 @@ def test_live_docker_container_end_to_end(tmp_path):
             check=True,
         )
         assert leftover.stdout.strip() == ""
+
+
+def test_bwrap_uses_tmpfs_mounts_and_probes_namespaces(job, monkeypatch):
+    monkeypatch.setattr(supervisor.sys, "platform", "linux")
+    monkeypatch.setattr(
+        supervisor.shutil,
+        "which",
+        lambda name: "/usr/bin/bwrap" if name == "bwrap" else None,
+    )
+    probe_calls: list[list[str]] = []
+
+    def fail_probe(argv, **kwargs):
+        probe_calls.append(argv)
+        return 1, b"", b"creating new namespace failed"
+
+    monkeypatch.setattr(supervisor, "_run_bounded", fail_probe)
+    assert supervisor._probe_bwrap() is None
+    assert probe_calls and "--tmpfs" in probe_calls[0]
+
+    captured: dict = {}
+
+    def ok_run(argv, **kwargs):
+        if "/bin/true" in argv:
+            return 0, b"", b""
+        captured["argv"] = argv
+        captured["env"] = kwargs["env"]
+        return 0, bundle(job), b""
+
+    monkeypatch.setattr(supervisor, "_run_bounded", ok_run)
+    res = supervisor.supervise_v2(
+        job, {job.member_sha256[0]: io.BytesIO(MEMBER)}, preferred_backend="bwrap"
+    )
+    assert res.backend == "bwrap"
+    assert res.isolation_level == "namespace_sandbox"
+    assert res.stage.status == "completed"
+    argv = captured["argv"]
+    env = captured["env"]
+    assert env["APPPRISM_INPUT_DIR"] == "/tmp/input"
+    assert env["HOME"] == "/tmp/work"
+    assert env["TMPDIR"] == "/tmp/work"
+    assert "/input" not in argv
+    tmpfs_idx = argv.index("--tmpfs")
+    assert argv[tmpfs_idx + 1] == "/tmp"
+    assert argv[argv.index("--chdir") + 1] == "/tmp/work"
+    ro_pairs = [
+        (argv[i + 1], argv[i + 2]) for i, tok in enumerate(argv) if tok == "--ro-bind"
+    ]
+    assert any(dst == "/tmp/input" for _src, dst in ro_pairs)
+    bind_idx = argv.index("--bind")
+    assert argv[bind_idx + 2] == "/tmp/work"
