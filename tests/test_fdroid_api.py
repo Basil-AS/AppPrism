@@ -178,16 +178,19 @@ def test_fdroid_download_imports_selected_version_with_provenance(configured_api
     )
     assert response.status_code == 200
     item = response.json()
-    assert item == {
+    assert {
         "sha256": hashlib.sha256(_apk_bytes()).hexdigest(),
         "size": len(_apk_bytes()),
         "container_kind": "apk",
         "imported_at": item["imported_at"],
         "provenance_count": 1,
+        "source": "fdroid",
+        "reference": "org.example.app@2",
+        "member_count": 1,
         "package_name": "org.example.app",
         "version_code": 2,
         "app_name": "Example App",
-    }
+    }.items() <= item.items()
     assert catalog.read_blob(item["sha256"]) == _apk_bytes()
     assert catalog.provenance_for(item["sha256"])[0].source == "fdroid"
 

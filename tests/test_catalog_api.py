@@ -3,18 +3,20 @@ import hashlib
 import io
 import json
 import zipfile
-from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from appprism import api as api_module
+from appprism import job_runner as runner_module
+from appprism.analyzers.static_engine import EXTRACTOR_NAME, EXTRACTOR_VERSION
 from appprism.api import UploadBodyLimitMiddleware
 from appprism.cli import create_app
 from appprism.importer import Catalog
+from appprism.knowledge.v2 import load_pack_v2
 from appprism.worker import analysis_config_sha256
 from appprism.worker_result import OutputFile, StageResult
-from appprism.worker_supervisor import WorkerReadiness
+from appprism.worker_supervisor import SupervisorResult, WorkerReadiness
 
 ORIGIN = "http://127.0.0.1:8765"
 HOST = "127.0.0.1:8765"
@@ -34,11 +36,13 @@ class Api:
     def __init__(self, app):
         self.app = app
 
-    async def request(self, method, path, *, headers=None, files=None):
+    async def request(self, method, path, *, headers=None, files=None, json_body=None):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=self.app), base_url=ORIGIN
         ) as client:
-            return await client.request(method, path, headers=headers, files=files)
+            return await client.request(
+                method, path, headers=headers, files=files, json=json_body
+            )
 
     async def stream_request(self, path, body, *, headers):
         class Chunks(httpx.AsyncByteStream):
@@ -52,8 +56,8 @@ class Api:
             return await client.post(path, headers=headers, content=Chunks())
 
     def exchange(self):
-        async def run():
-            return await self.request(
+        return asyncio.run(
+            self.request(
                 "POST",
                 "/api/session",
                 headers={
@@ -62,14 +66,19 @@ class Api:
                     "X-AppPrism-Bootstrap": BOOTSTRAP,
                 },
             )
-
-        return asyncio.run(run())
+        )
 
     def get(self, path, *, token=None):
         headers = {"Host": HOST, "Origin": ORIGIN}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         return asyncio.run(self.request("GET", path, headers=headers))
+
+    def delete(self, path, *, token=None):
+        headers = {"Host": HOST, "Origin": ORIGIN}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return asyncio.run(self.request("DELETE", path, headers=headers))
 
     def post_upload(self, path, filename, content, *, token=None, origin=ORIGIN):
         headers = {"Host": HOST, "Origin": origin}
@@ -83,6 +92,63 @@ class Api:
                 files={"file": (filename, content, "application/octet-stream")},
             )
         )
+
+
+def _v2_doc(member_digests, *, config_sha256=None):
+    pack = load_pack_v2()
+    members = [
+        {
+            "sha256": member,
+            "member_name": "base.apk"
+            if len(member_digests) == 1
+            else f"{member[:12]}.apk",
+            "package_name": "com.example.demo",
+            "version_name": "1.0.0",
+            "version_code": 1,
+            "status": "complete",
+            "manifest": {
+                "package_name": "com.example.demo",
+                "version_name": "1.0.0",
+                "long_version_code": 1,
+                "permissions": [],
+            },
+            "network_security_config": None,
+            "signature": {
+                "state": "unsigned",
+                "current_signer_sha256s": [],
+                "certificate_sha256s": [],
+                "schemes": [],
+                "diagnostics": [],
+            },
+            "native": {"frameworks": [], "abis": [], "libraries": [], "asset_urls": []},
+            "domains": [],
+            "sdks": [],
+            "permission_usage": [],
+            "coverage": {
+                "dex_files": 0,
+                "parsed_dex_files": 0,
+                "methods": 0,
+                "callsites": 0,
+                "field_references": 0,
+                "strings": 0,
+                "warnings": [],
+                "limits": {},
+            },
+            "findings": [],
+        }
+        for member in member_digests
+    ]
+    return {
+        "schema_version": 2,
+        "config_sha256": config_sha256 or analysis_config_sha256(),
+        "artifact_sha256": member_digests[0] if len(member_digests) == 1 else None,
+        "extractor": {"name": EXTRACTOR_NAME, "version": EXTRACTOR_VERSION},
+        "knowledge": {"version": pack.version, "sha256": pack.canonical_sha256},
+        "status": "completed",
+        "coverage": {"finding_limit": 5000, "findings_truncated": False},
+        "members": members,
+        "observations": {m: [] for m in member_digests},
+    }
 
 
 @pytest.fixture
@@ -118,16 +184,31 @@ def test_upload_imports_exact_bytes_lists_metadata_and_deduplicates(api):
     first = client.post_upload("/api/v1/import", "demo.apk", payload, token=token)
     assert first.status_code == 201
     item = first.json()
-    assert set(item) == {
+    assert {
         "sha256",
         "size",
         "container_kind",
         "imported_at",
         "provenance_count",
-    }
+        "source",
+        "reference",
+        "member_count",
+        "latest_run_id",
+        "latest_status",
+        "package_name",
+        "version_name",
+        "version_code",
+        "finding_count",
+        "category_counts",
+        "signature_state",
+        "isolation_level",
+        "latest_analyzed_at",
+    } == set(item)
     assert item["size"] == len(payload)
     assert item["container_kind"] == "apk"
     assert item["provenance_count"] == 1
+    assert item["source"] == "browser-upload"
+    assert item["reference"] == "demo.apk"
     assert item["sha256"] == hashlib.sha256(payload).hexdigest()
 
     second = client.post_upload(
@@ -180,59 +261,36 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
         )
     )
     monkeypatch.setattr(
-        api_module,
-        "validated_worker",
-        lambda: SimpleNamespace(image_sha256="1" * 64),
+        runner_module,
+        "worker_readiness",
+        lambda **kwargs: WorkerReadiness(
+            True,
+            "ready",
+            backend="docker",
+            isolation_level="container",
+            image_id="sha256:" + "1" * 64,
+        ),
     )
 
-    def fake_supervise(job, inputs):
+    def fake_supervise(job, inputs, **kwargs):
         assert set(inputs) == set(job.member_sha256) == set(expected_members)
-        members = [
-            {
-                "sha256": member,
-                "package_name": None,
-                "version_name": None,
-                "status": "complete",
-                "coverage": {
-                    "dex_files": 0,
-                    "parsed_dex_files": 0,
-                    "methods": 0,
-                    "callsites": 0,
-                    "field_references": 0,
-                    "strings": 0,
-                    "warnings": [],
-                    "limits": {},
-                },
-                "findings": [],
-            }
-            for member in job.member_sha256
-        ]
-        from appprism.knowledge import load_core_pack
-
-        pack = load_core_pack()
-        document = {
-            "schema_version": 1,
-            "config_sha256": analysis_config_sha256(),
-            "artifact_sha256": job.member_sha256[0]
-            if len(job.member_sha256) == 1
-            else None,
-            "parser": {"name": "Androguard", "version": "4.1.4"},
-            "knowledge": {"version": pack.version, "sha256": pack.canonical_sha256},
-            "status": "completed",
-            "coverage": {"finding_limit": 5000, "findings_truncated": False},
-            "members": members,
-        }
-        return StageResult(
-            "completed",
-            files=(
-                OutputFile(
-                    "analysis.json",
-                    json.dumps(document, separators=(",", ":")).encode(),
+        document = _v2_doc(job.member_sha256, config_sha256=job.config_sha256)
+        return SupervisorResult(
+            StageResult(
+                "completed",
+                files=(
+                    OutputFile(
+                        "analysis.json",
+                        json.dumps(document, separators=(",", ":")).encode(),
+                    ),
                 ),
             ),
+            backend="docker",
+            isolation_level="container",
+            image_id="sha256:" + "1" * 64,
         )
 
-    monkeypatch.setattr(api_module, "supervise", fake_supervise)
+    monkeypatch.setattr(runner_module, "supervise_v2", fake_supervise)
     response = asyncio.run(
         client.request(
             "POST",
@@ -245,9 +303,14 @@ def test_analysis_api_runs_exact_catalog_members_and_validates_evidence(
         )
     )
     assert response.status_code == 200
-    assert {item["sha256"] for item in response.json()["members"]} == set(
-        expected_members
-    )
+    body = response.json()
+    assert body["run_id"]
+    assert body["isolation"] == {"backend": "docker", "level": "container"}
+    assert {item["sha256"] for item in body["members"]} == set(expected_members)
+    # Run is persisted and BuildStore is populated
+    assert client.get(f"/api/v1/runs/{body['run_id']}", token=token).status_code == 200
+    builds = client.get("/api/v1/builds", token=token).json()["items"]
+    assert len(builds) >= 1
 
 
 def test_split_import_lists_artifacts_without_exposing_internal_blobs(api):
@@ -263,6 +326,7 @@ def test_split_import_lists_artifacts_without_exposing_internal_blobs(api):
         "/api/v1/import", "package.apkm", output.getvalue(), token=token
     )
     assert imported.status_code == 201
+    assert imported.json()["member_count"] == 2
     assert catalog.blob_count() == 4
     assert client.get("/api/v1/apps", token=token).json() == {
         "items": [imported.json()]
@@ -274,8 +338,6 @@ def test_split_import_lists_artifacts_without_exposing_internal_blobs(api):
         client.get(f"/api/v1/artifacts/{base_digest}", token=token).status_code == 404
     )
 
-    # Explicitly importing a previously embedded member makes it a library item
-    # without duplicating or losing the original bundle's bytes.
     separately_imported = client.post_upload(
         "/api/v1/import", "base.apk", base, token=token
     )
@@ -296,7 +358,7 @@ def test_worker_readiness_requires_auth_and_reports_concrete_reason(api, monkeyp
     def readiness():
         probes.append(True)
         return WorkerReadiness(
-            False, "Install the release wheel and run appprism setup-worker"
+            False, "Install Docker or Podman and run appprism setup-worker"
         )
 
     monkeypatch.setattr(api_module, "worker_readiness", readiness)
@@ -304,10 +366,11 @@ def test_worker_readiness_requires_auth_and_reports_concrete_reason(api, monkeyp
     assert probes == []
     response = client.get("/api/v1/analysis/worker", token=token)
     assert response.status_code == 200
-    assert response.json() == {
-        "available": False,
-        "reason": "Install the release wheel and run appprism setup-worker",
-    }
+    body = response.json()
+    assert body["available"] is False
+    assert body["reason"] == "Install Docker or Podman and run appprism setup-worker"
+    assert body["backend"] == "none"
+    assert body["isolation_level"] == "none"
     assert probes == [True]
 
 
@@ -329,12 +392,12 @@ def test_worker_readiness_requires_auth_and_reports_concrete_reason(api, monkeyp
             502,
             "worker output limit reached",
         ),
-        (StageResult("completed"), 502, "worker returned no analysis document"),
+        (StageResult("completed"), 502, "no document"),
         (StageResult("failed", "invalid worker result"), 502, "invalid worker result"),
         (
-            StageResult("unavailable", "Docker CLI version mismatch"),
+            StageResult("unavailable", "Docker CLI unavailable"),
             503,
-            "Docker CLI version mismatch",
+            "Docker CLI unavailable",
         ),
     ],
 )
@@ -346,9 +409,21 @@ def test_analysis_failures_return_useful_errors_instead_of_crashing(
         "/api/v1/import", "sample.apk", apk_bytes(), token=token
     ).json()["sha256"]
     monkeypatch.setattr(
-        api_module, "validated_worker", lambda: SimpleNamespace(image_sha256="1" * 64)
+        runner_module,
+        "worker_readiness",
+        lambda **kwargs: WorkerReadiness(
+            True,
+            "ready",
+            backend="docker",
+            isolation_level="container",
+            image_id="sha256:" + "1" * 64,
+        ),
     )
-    monkeypatch.setattr(api_module, "supervise", lambda job, inputs: result)
+    monkeypatch.setattr(
+        runner_module,
+        "supervise_v2",
+        lambda job, inputs, **kwargs: SupervisorResult(result, "docker", "container"),
+    )
     response = asyncio.run(
         client.request(
             "POST",
@@ -454,9 +529,21 @@ def test_missing_catalog_returns_service_unavailable():
     assert client.get("/api/v1/apps", token=token).status_code == 503
 
 
-def test_streaming_body_guard_caps_requests_without_content_length():
-    import asyncio
+def test_delete_artifact_and_knowledge_endpoint(api):
+    client, token, _ = api
+    kb = client.get("/api/v1/knowledge", token=token)
+    assert kb.status_code == 200
+    assert kb.json()["rule_count"] >= 200
 
+    digest = client.post_upload(
+        "/api/v1/import", "dropme.apk", apk_bytes(), token=token
+    ).json()["sha256"]
+    assert client.delete(f"/api/v1/artifacts/{digest}", token=token).status_code == 200
+    assert client.get(f"/api/v1/artifacts/{digest}", token=token).status_code == 404
+    assert client.delete(f"/api/v1/artifacts/{digest}", token=token).status_code == 404
+
+
+def test_streaming_body_guard_caps_requests_without_content_length():
     messages = iter(
         [
             {"type": "http.request", "body": b"1234", "more_body": True},

@@ -372,6 +372,45 @@ class BuildStore:
             raise ValueError("build resolution failed its identity check")
         return candidate
 
+    def list_builds(self, limit: int = 100) -> list[dict]:
+        """Return persisted build resolutions ordered deterministically."""
+        safe_limit = max(1, min(int(limit), 500))
+        with read_snapshot(self.database_path) as connection:
+            rows = connection.execute(
+                """SELECT r.id, r.snapshot_id, r.version, r.selection,
+                          COUNT(m.member_sha256) AS member_count,
+                          MIN(man.package_name) AS package_name,
+                          MIN(man.long_version_code) AS long_version_code
+                   FROM build_resolutions AS r
+                   LEFT JOIN build_resolution_members AS m ON m.resolution_id = r.id
+                   LEFT JOIN apk_manifest_observations AS man
+                     ON man.id = m.manifest_observation_id
+                   GROUP BY r.id
+                   ORDER BY r.rowid DESC
+                   LIMIT ?""",
+                (safe_limit,),
+            ).fetchall()
+        items: list[dict] = []
+        for row in rows:
+            selection = json.loads(row["selection"])
+            items.append(
+                {
+                    "id": row["id"],
+                    "snapshot_id": row["snapshot_id"],
+                    "version": row["version"],
+                    "member_count": int(row["member_count"] or 0),
+                    "package_name": row["package_name"],
+                    "long_version_code": row["long_version_code"],
+                    "variant_id": selection.get("variant_id"),
+                    "toc_sha256": selection.get("toc_sha256"),
+                    "conflicts": list(selection.get("conflicts", ())),
+                    "signature_conflicts": list(
+                        selection.get("signature_conflicts", ())
+                    ),
+                }
+            )
+        return items
+
 
 def _select_archived_observation(
     history: list[tuple[APKMember, sqlite3.Row]], requested_id: str | None

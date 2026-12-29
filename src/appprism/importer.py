@@ -471,7 +471,7 @@ class Catalog:
                 "DELETE FROM analysis_jobs WHERE artifact_sha256 = ?", (digest,)
             )
             connection.execute(
-                "DELETE FROM analysis_runs WHERE artifact_sha256 = ? AND parent_run_id IS NOT NULL",
+                "UPDATE analysis_runs SET parent_run_id = NULL WHERE artifact_sha256 = ?",
                 (digest,),
             )
             connection.execute(
@@ -613,3 +613,17 @@ class Catalog:
             (digest,),
         )
         return tuple(ProvenanceEvent(**dict(row)) for row in rows)
+
+    def latest_provenance(self, digest: str) -> ProvenanceEvent | None:
+        if not _DIGEST_RE.fullmatch(digest):
+            return None
+        rows = query(
+            self.database_path,
+            """SELECT id, source, reference, container_kind, imported_at
+               FROM provenance_events
+               WHERE blob_sha256 = ?
+               ORDER BY imported_at DESC, rowid DESC
+               LIMIT 1""",
+            (digest,),
+        )
+        return ProvenanceEvent(**dict(rows[0])) if rows else None
