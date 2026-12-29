@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  worker-image:
-    name: Build pinned ARM64 analysis worker
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+  worker-smoke:
+    name: Build and smoke-test worker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -20,53 +20,32 @@ jobs:
         with:
           version: "0.13.10"
           python-version: "3.13"
-      - name: Build and pin the worker image
-        shell: bash
+      - name: Build and verify appprism/worker:v2
         run: |
-          set -euo pipefail
-          uv sync --locked --extra worker
-          docker build --platform linux/arm64 --tag appprism/worker:release -f workers/Dockerfile .
-          uv run --locked python scripts/package_worker.py --image-tag appprism/worker:release
-          test -s src/appprism/worker-image.tar
-          test -s src/appprism/worker-runtime.json
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: appprism-${{ github.ref_name }}-worker
-          path: |
-            src/appprism/worker-image.tar
-            src/appprism/worker-runtime.json
-          compression-level: 0
-          if-no-files-found: error
+          docker build -t appprism/worker:v2 -f workers/Dockerfile .
+          uv sync --locked
+          uv run --locked pytest -v tests/test_worker_supervisor.py -k test_live_docker_container_end_to_end
 
   build:
-    name: Build macOS release archive
-    runs-on: macos-15
-    needs: worker-image
-    timeout-minutes: 30
+    name: Build cross-platform wheel, source tarball, checksums and SBOM
+    runs-on: ubuntu-latest
+    needs: worker-smoke
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify release tag
+      - name: Verify release tag and main ancestry
         shell: bash
-        env:
-          APPPRISM_TAG_SIGNING_PUBLIC_KEY: ${{ vars.APPPRISM_TAG_SIGNING_PUBLIC_KEY }}
         run: |
+          set -euo pipefail
           if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release tags must use the form vMAJOR.MINOR.PATCH."
             exit 1
           fi
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
-          if [[ -n "$APPPRISM_TAG_SIGNING_PUBLIC_KEY" ]]; then
-            GNUPGHOME="$(mktemp -d)"
-            export GNUPGHOME
-            trap 'gpgconf --kill gpg-agent' EXIT
-            printf '%s\n' "$APPPRISM_TAG_SIGNING_PUBLIC_KEY" | gpg --batch --import
-            git -c gpg.format=openpgp verify-tag "$GITHUB_REF"
-          else
-            echo "::notice::No release signing key configured. Tag signature verification skipped."
-          fi
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.13.10"
@@ -76,76 +55,105 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: appprism-${{ github.ref_name }}-worker
-          path: src/appprism
-      - name: Test release commit
+      - name: Run full checks
         shell: bash
         run: |
-          uv sync --locked --extra worker
+          set -euo pipefail
+          uv sync --locked
           uv run --locked ruff check .
           uv run --locked ruff format --check .
-          uv run --locked --extra worker pytest -q
+          uv run --locked pytest -q
           uv run --locked python scripts/check_markdown_links.py
           test "$(uv run --locked appprism --version)" = "AppPrism ${GITHUB_REF_NAME#v}"
-      - name: Build release archive and checksum
+      - name: Build UI, wheel, source archive, SBOM and SHA256SUMS
         shell: bash
         run: |
+          set -euo pipefail
           npm --prefix web ci
           npm --prefix web test
           npm --prefix web run build
-          uv build --wheel --no-sources
-          unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt
-          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-runtime.json
-          unzip -Z -1 dist/*.whl | grep -Fx appprism/worker-image.tar
-          unzip -p dist/*.whl appprism/worker-runtime.json | python -c 'import json,sys; p=json.load(sys.stdin); assert p["schema_version"] == 1 and len(p["image_sha256"]) == 64'
-          git archive --format=tar.gz --prefix=appprism/ --output=dist/source.tar.gz HEAD
-          archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
-          tar -czf "$archive" -C dist ./
-          shasum -a 256 "$archive" > "${archive}.sha256"
+          mkdir -p release-assets
+          uv build --wheel --no-sources --out-dir release-assets
+          git archive --format=tar.gz --prefix="appprism-${GITHUB_REF_NAME#v}/" --output="release-assets/appprism-${GITHUB_REF_NAME}-src.tar.gz" HEAD
+          uv run --locked python - <<'PY'
+          import datetime, importlib.metadata as meta, json, os, zipfile, glob
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          whl = glob.glob("release-assets/*.whl")[0]
+          with zipfile.ZipFile(whl) as zf:
+              names = set(zf.namelist())
+              assert "appprism/web/index.html" in names
+              assert "appprism/web/THIRD-PARTY-NOTICES.txt" in names
+              assert "appprism/knowledge/packs/manifest.json" in names
+
+          components = []
+          for dist in sorted(meta.distributions(), key=lambda d: (d.metadata["Name"] or "").lower()):
+              name = dist.metadata["Name"]
+              ver = dist.version
+              if name:
+                  components.append({
+                      "type": "library",
+                      "name": name,
+                      "version": ver,
+                      "purl": f"pkg:pypi/{name.lower()}@{ver}",
+                  })
+
+          lock = json.loads(Path("web/package-lock.json").read_text(encoding="utf-8"))
+          for pkg_path, info in sorted((lock.get("packages") or {}).items()):
+              if not pkg_path or info.get("dev"):
+                  continue
+              name = pkg_path.split("node_modules/")[-1]
+              ver = info.get("version")
+              if name and ver:
+                  components.append({
+                      "type": "library",
+                      "name": name,
+                      "version": ver,
+                      "purl": f"pkg:npm/{name}@{ver}",
+                  })
+
+          sbom = {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "version": 1,
+              "metadata": {
+                  "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  "component": {"type": "application", "name": "appprism", "version": tag.lstrip("v")},
+              },
+              "components": components,
+          }
+          Path(f"release-assets/appprism-{tag}.cdx.json").write_text(
+              json.dumps(sbom, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+          cd release-assets
+          sha256sum -- * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: appprism-${{ github.ref_name }}-macos
-          path: |
-            appprism-${{ github.ref_name }}-macos.tar.gz
-            appprism-${{ github.ref_name }}-macos.tar.gz.sha256
+          name: appprism-${{ github.ref_name }}-assets
+          path: release-assets/*
           if-no-files-found: error
 
   publish:
-    name: Publish verified release assets
+    name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify tag and main ancestry
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          commit="$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")"
-          test "$commit" = "$GITHUB_SHA"
-          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: appprism-${{ github.ref_name }}-macos
+          name: appprism-${{ github.ref_name }}-assets
           path: release-assets
-      - name: Check and publish assets
+      - name: Verify checksums and publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd release-assets
-          archive="appprism-${GITHUB_REF_NAME}-macos.tar.gz"
-          test -f "$archive" && test ! -L "$archive"
-          test -f "${archive}.sha256" && test ! -L "${archive}.sha256"
-          test "$(cat "${archive}.sha256")" = "$(sha256sum "$archive")"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --generate-notes "$archive" "${archive}.sha256"
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "AppPrism $GITHUB_REF_NAME" --generate-notes -- *

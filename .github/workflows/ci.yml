@@ -1,6 +1,8 @@
 name: Product checks
 
 on:
+  push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
 
@@ -8,13 +10,66 @@ permissions:
   contents: read
 
 concurrency:
-  group: product-${{ github.event.pull_request.number }}
+  group: product-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  macos:
-    name: Python tests and browser build
-    runs-on: macos-15
+  test:
+    name: Tests, lint, UI build and wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.10"
+          python-version: "3.13"
+          enable-cache: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Python dependencies
+        run: uv sync --locked
+      - name: Lint, format check and test
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked pytest -q
+      - name: Test and build browser UI
+        run: |
+          npm --prefix web ci
+          npm --prefix web test
+          npm --prefix web run build
+      - name: Build and verify wheel contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv build --wheel --no-sources
+          uv run --locked python -m zipfile -t dist/*.whl
+          python3 - <<'PY'
+          import glob, zipfile
+          from pathlib import Path
+          whl = glob.glob("dist/*.whl")[0]
+          with zipfile.ZipFile(whl) as zf:
+              names = set(zf.namelist())
+              assert "appprism/web/index.html" in names, "missing web/index.html"
+              assert "appprism/web/THIRD-PARTY-NOTICES.txt" in names, "missing THIRD-PARTY-NOTICES.txt"
+              assert "appprism/knowledge/packs/manifest.json" in names, "missing KB v2 manifest"
+              assert zf.read("appprism/web/THIRD-PARTY-NOTICES.txt") == Path("web/dist/THIRD-PARTY-NOTICES.txt").read_bytes()
+          print(f"Verified wheel: {whl}")
+          PY
+
+  worker-docker:
+    name: Docker worker build and live container smoke test
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,26 +79,10 @@ jobs:
         with:
           version: "0.13.10"
           python-version: "3.13"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Install Python dependencies
-        run: uv sync --locked --extra worker
-      - name: Lint, format check and test
+          enable-cache: true
+      - name: Build worker image
+        run: docker build -t appprism/worker:v2 -f workers/Dockerfile .
+      - name: Run live container E2E test
         run: |
-          uv run --locked ruff check .
-          uv run --locked ruff format --check .
-          uv run --locked --extra worker pytest -q
-      - name: Build browser UI
-        run: |
-          npm --prefix web ci
-          npm --prefix web test
-          npm --prefix web run build
-      - name: Build and verify wheel
-        run: |
-          uv build --wheel --no-sources
-          uv run --locked python -m zipfile -t dist/*.whl
-          unzip -Z -1 dist/*.whl | grep -Fx appprism/web/index.html
-          unzip -p dist/*.whl appprism/web/THIRD-PARTY-NOTICES.txt | cmp - web/dist/THIRD-PARTY-NOTICES.txt
+          uv sync --locked
+          uv run --locked pytest -v tests/test_worker_supervisor.py -k test_live_docker_container_end_to_end

@@ -1,7 +1,18 @@
-# Security
+# Политика безопасности (Security Policy)
 
-Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/Basil-AS/AppPrism/security/advisories/new) when enabled. Include the affected commit or release and the minimum information needed to understand the issue. Keep APKs, credentials, and private research out of public issues.
+## Модель угроз и границы защиты
 
-AppPrism is in active development. Its browser service listens only on `127.0.0.1` and validates the exact loopback Host and port. `appprism open` places a random one-time bootstrap secret in the URL fragment; the browser removes the fragment before exchanging it with the local service. The service stores only token digests in process memory, requires a bearer token for `/api` requests, checks exact Origin values, and sends a restrictive CSP and `Referrer-Policy: no-referrer`. It does not enable CORS.
+AppPrism обрабатывает недоверенные APK- и split-архивы локально на машине исследователя:
 
-This browser boundary does not protect against another process running as the same user, a malicious browser extension, or a compromised browser. It is not parser isolation. APK-aware tools remain unavailable until a worker boundary passes the separate tests in the [roadmap](docs/roadmap.md); AppPrism does not currently claim that APK parsing is sandboxed.
+- **Сетевой контур API:** сервер привязывается строго к `127.0.0.1` (`SO_REUSEADDR`). Мутирующие запросы защищены одноразовым bootstrap-секретом, `HttpOnly; SameSite=Strict` cookie (`appprism_session`), Bearer-токеном в памяти браузера, заголовком `X-AppPrism-CSRF` и проверкой `Origin` / `Referer` / `Sec-Fetch-Site`.
+- **Заголовки браузера:** строгий `Content-Security-Policy` (`default-src 'self'; style-src 'self'; script-src 'self'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+- **Приём файлов и архивов:** потоковая запись загрузок в приватный каталог `0700`, ограничение размеров multipart (`MAX_CONTAINER_BYTES`) и JSON (`1 MiB`), запрет symlink/FIFO/traversal, контроль коэффициента сжатия ZIP (`MAX_MEMBER_COMPRESSION_RATIO`), чтение blob-объектов с `O_NOFOLLOW`.
+- **Проверка F-Droid:** криптографическая верификация `index-v1.jar` через `openssl cms -verify -binary` **до** чтения и разбора `index-v1.json`.
+- **Изоляция анализа:** предпочтительно запускать анализ внутри контейнерного бэкенда (`Docker` / `Podman`) с `--network=none`, `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--ipc=none`, non-root UID/GID `1000:1000` и лимитами CPU/RAM/PID/tmpfs. Для строгих сценариев используйте `--require-container` (или `APPPRISM_REQUIRE_CONTAINER=1`), чтобы исключить fallback на `bwrap` / `process_sandbox`.
+- **Экспорт отчётов:** HTML-экспорт экранирует все недоверенные строки из APK, запрещает скрипты и внешние ресурсы (`default-src 'none'`).
+
+## Сообщение об уязвимостях
+
+Если вы обнаружили уязвимость, **не создавайте публичный Issue**. Используйте приватный канал [GitHub Security Advisories](https://github.com/Basil-AS/AppPrism/security/advisories) с описанием шагов воспроизведения, версии AppPrism и ожидаемого влияния.
+
+Не прикладывайте к отчётам приватные ключи, токены, личные данные или чужие проприетарные APK.
