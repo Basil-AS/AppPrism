@@ -1,0 +1,562 @@
+[
+  {
+    "id": "vpn.network_capabilities.has_transport_vpn",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Checks NetworkCapabilities.hasTransport(TRANSPORT_VPN=4)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "vpn_proxy",
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "android.net.NetworkCapabilities#hasTransport(int)",
+      "arg_index": 0,
+      "equals": 4
+    }
+  },
+  {
+    "id": "vpn.network_capabilities.has_capability_not_vpn",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Checks NetworkCapabilities.hasCapability(NET_CAPABILITY_NOT_VPN=15)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "vpn_proxy",
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "android.net.NetworkCapabilities#hasCapability(int)",
+      "arg_index": 0,
+      "equals": 15
+    }
+  },
+  {
+    "id": "vpn.network_capabilities.has_transport_any",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Inspects active network transport type (argument unresolved)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Argument could not be statically resolved to TRANSPORT_VPN; may check Wi-Fi or cellular.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.NetworkCapabilities#hasTransport(int)"
+    }
+  },
+  {
+    "id": "vpn.network_capabilities.has_capability_any",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Inspects network capability flags (argument unresolved)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Argument could not be statically resolved to NET_CAPABILITY_NOT_VPN.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.NetworkCapabilities#hasCapability(int)"
+    }
+  },
+  {
+    "id": "vpn.network_interface.get_network_interfaces",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Enumerates local network interfaces (often used to inspect tun0/ppp0/wg0)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy",
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.net.NetworkInterface#getNetworkInterfaces()"
+    }
+  },
+  {
+    "id": "vpn.network_interface.get_by_name",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Looks up a specific network interface by name",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy",
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.net.NetworkInterface#getByName(java.lang.String)"
+    }
+  },
+  {
+    "id": "vpn.network_interface.get_name",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads network interface name",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.net.NetworkInterface#getName()"
+    }
+  },
+  {
+    "id": "vpn.network_info.get_type",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Checks legacy NetworkInfo.getType() (TYPE_VPN=17)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.NetworkInfo#getType()"
+    }
+  },
+  {
+    "id": "vpn.connectivity.get_active_network",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Queries active Network handle",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 23,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ConnectivityManager#getActiveNetwork()"
+    }
+  },
+  {
+    "id": "vpn.connectivity.get_all_networks",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Enumerates all active networks",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ConnectivityManager#getAllNetworks()"
+    }
+  },
+  {
+    "id": "vpn.connectivity.get_network_capabilities",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads NetworkCapabilities for a network",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "network_state",
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ConnectivityManager#getNetworkCapabilities(android.net.Network)"
+    }
+  },
+  {
+    "id": "vpn.connectivity.get_default_proxy",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads system default HTTP proxy configuration",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy",
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 23,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ConnectivityManager#getDefaultProxy()"
+    }
+  },
+  {
+    "id": "vpn.connectivity.register_network_callback",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Monitors live network state transitions via NetworkCallback",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "network_state"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ConnectivityManager#registerNetworkCallback(android.net.NetworkRequest,android.net.ConnectivityManager.NetworkCallback)"
+    }
+  },
+  {
+    "id": "vpn.service.prepare",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Interacts with Android VpnService.prepare()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 14,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.VpnService#prepare(android.content.Context)"
+    }
+  },
+  {
+    "id": "vpn.proxy.get_default",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads legacy android.net.Proxy host/port",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.Proxy#getDefaultHost()"
+    }
+  },
+  {
+    "id": "vpn.proxy.get_default_port",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads legacy android.net.Proxy default port",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.Proxy#getDefaultPort()"
+    }
+  },
+  {
+    "id": "vpn.proxy_info.get_host",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads ProxyInfo host",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ProxyInfo#getHost()"
+    }
+  },
+  {
+    "id": "vpn.proxy_info.get_port",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads ProxyInfo port",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ProxyInfo#getPort()"
+    }
+  },
+  {
+    "id": "vpn.proxy_info.get_pac_url",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads ProxyInfo PAC auto-config URL",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.ProxyInfo#getPacFileUrl()"
+    }
+  },
+  {
+    "id": "vpn.proxy_selector.get_default",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Queries JVM ProxySelector.getDefault()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.net.ProxySelector#getDefault()"
+    }
+  },
+  {
+    "id": "vpn.system_property.http_proxy",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads HTTP/HTTPS/SOCKS proxy JVM system property",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "java.lang.System#getProperty(java.lang.String)",
+      "arg_index": 0,
+      "equals_any": [
+        "http.proxyHost",
+        "http.proxyPort",
+        "https.proxyHost",
+        "https.proxyPort",
+        "socksProxyHost",
+        "socksProxyPort"
+      ]
+    }
+  },
+  {
+    "id": "vpn.system_property.http_proxy_2arg",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Reads HTTP/HTTPS/SOCKS proxy JVM system property with default",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "java.lang.System#getProperty(java.lang.String,java.lang.String)",
+      "arg_index": 0,
+      "equals_any": [
+        "http.proxyHost",
+        "http.proxyPort",
+        "https.proxyHost",
+        "https.proxyPort",
+        "socksProxyHost",
+        "socksProxyPort"
+      ]
+    }
+  },
+  {
+    "id": "vpn.string.tun0",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Contains TUN/VPN interface name literal (tun0/ppp0/wg0/tap0)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "tun0"
+    }
+  },
+  {
+    "id": "vpn.string.ppp0",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Contains PPP/VPN interface name literal (ppp0)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "ppp0"
+    }
+  },
+  {
+    "id": "vpn.string.wg0",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Contains WireGuard interface name literal (wg0)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "wg0"
+    }
+  },
+  {
+    "id": "vpn.string.tor_onion",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Contains Tor package or Orbot reference string",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "string_exact",
+      "pattern": "org.torproject.android"
+    }
+  },
+  {
+    "id": "vpn.native.tun0",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Native library contains VPN interface marker tun0",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_string",
+      "pattern": "tun0"
+    }
+  },
+  {
+    "id": "vpn.native.wg0",
+    "category_id": "vpn_proxy_tor",
+    "claim": "Native library contains WireGuard marker wg0",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "vpn_proxy"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "native_string",
+      "pattern": "wg0"
+    }
+  }
+]

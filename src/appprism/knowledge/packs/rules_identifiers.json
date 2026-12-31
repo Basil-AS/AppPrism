@@ -1,0 +1,759 @@
+[
+  {
+    "id": "id.settings_secure.android_id",
+    "category_id": "fingerprinting",
+    "claim": "Reads Settings.Secure 'android_id' via resolved constant argument",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "android.provider.Settings.Secure#getString(android.content.ContentResolver,java.lang.String)",
+      "arg_index": 1,
+      "equals": "android_id"
+    }
+  },
+  {
+    "id": "id.settings_global.adb_or_dev",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Reads Settings.Global developer/ADB flag",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "integrity"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "android.provider.Settings.Global#getInt(android.content.ContentResolver,java.lang.String,int)",
+      "arg_index": 1,
+      "equals_any": [
+        "adb_enabled",
+        "development_settings_enabled"
+      ]
+    }
+  },
+  {
+    "id": "id.settings_secure.get_string_any",
+    "category_id": "fingerprinting",
+    "claim": "Reads Settings.Secure string key (unresolved)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.provider.Settings.Secure#getString(android.content.ContentResolver,java.lang.String)"
+    }
+  },
+  {
+    "id": "id.build.fingerprint",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.FINGERPRINT",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#FINGERPRINT"
+    }
+  },
+  {
+    "id": "id.build.model",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.MODEL",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#MODEL"
+    }
+  },
+  {
+    "id": "id.build.manufacturer",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.MANUFACTURER",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#MANUFACTURER"
+    }
+  },
+  {
+    "id": "id.build.brand",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.BRAND",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#BRAND"
+    }
+  },
+  {
+    "id": "id.build.device",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.DEVICE",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#DEVICE"
+    }
+  },
+  {
+    "id": "id.build.hardware",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.HARDWARE",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#HARDWARE"
+    }
+  },
+  {
+    "id": "id.build.product",
+    "category_id": "fingerprinting",
+    "claim": "Reads android.os.Build.PRODUCT",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#PRODUCT"
+    }
+  },
+  {
+    "id": "id.build.tags",
+    "category_id": "anti_fraud_integrity",
+    "claim": "Reads android.os.Build.TAGS (commonly checked for test-keys)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "integrity",
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.os.Build#TAGS"
+    }
+  },
+  {
+    "id": "id.build.get_serial",
+    "category_id": "fingerprinting",
+    "claim": "Reads hardware serial via Build.getSerial()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 26,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.os.Build#getSerial()"
+    }
+  },
+  {
+    "id": "id.telephony.get_device_id",
+    "category_id": "fingerprinting",
+    "claim": "Reads device IMEI/MEID via TelephonyManager.getDeviceId()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getDeviceId()"
+    }
+  },
+  {
+    "id": "id.telephony.get_device_id_slot",
+    "category_id": "fingerprinting",
+    "claim": "Reads device IMEI/MEID by slot via TelephonyManager.getDeviceId(int)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 23,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getDeviceId(int)"
+    }
+  },
+  {
+    "id": "id.telephony.get_imei",
+    "category_id": "fingerprinting",
+    "claim": "Reads IMEI via TelephonyManager.getImei()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 26,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getImei()"
+    }
+  },
+  {
+    "id": "id.telephony.get_imei_slot",
+    "category_id": "fingerprinting",
+    "claim": "Reads IMEI by slot via TelephonyManager.getImei(int)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 26,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getImei(int)"
+    }
+  },
+  {
+    "id": "id.telephony.get_subscriber_id",
+    "category_id": "fingerprinting",
+    "claim": "Reads IMSI via TelephonyManager.getSubscriberId()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id",
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getSubscriberId()"
+    }
+  },
+  {
+    "id": "id.telephony.get_sim_serial",
+    "category_id": "fingerprinting",
+    "claim": "Reads SIM serial (ICCID) via TelephonyManager.getSimSerialNumber()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id",
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getSimSerialNumber()"
+    }
+  },
+  {
+    "id": "id.telephony.get_line1_number",
+    "category_id": "fingerprinting",
+    "claim": "Reads device phone number via TelephonyManager.getLine1Number()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id",
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getLine1Number()"
+    }
+  },
+  {
+    "id": "id.telephony.get_network_operator",
+    "category_id": "fingerprinting",
+    "claim": "Reads carrier MCC/MNC via TelephonyManager.getNetworkOperator()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getNetworkOperator()"
+    }
+  },
+  {
+    "id": "id.telephony.get_sim_operator_name",
+    "category_id": "fingerprinting",
+    "claim": "Reads SIM carrier name",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getSimOperatorName()"
+    }
+  },
+  {
+    "id": "id.telephony.get_all_cell_info",
+    "category_id": "location_sensors",
+    "claim": "Reads nearby cellular towers via getAllCellInfo()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "location",
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 17,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.telephony.TelephonyManager#getAllCellInfo()"
+    }
+  },
+  {
+    "id": "id.advertising_id.get_info",
+    "category_id": "ads",
+    "claim": "Reads Google Advertising ID via AdvertisingIdClient.getAdvertisingIdInfo",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.ads.identifier.AdvertisingIdClient#getAdvertisingIdInfo(android.content.Context)"
+    }
+  },
+  {
+    "id": "id.appset_id.get_client",
+    "category_id": "fingerprinting",
+    "claim": "Reads Google App Set ID",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.appset.AppSet#getClient(android.content.Context)"
+    }
+  },
+  {
+    "id": "id.media_drm.get_property_byte_array",
+    "category_id": "fingerprinting",
+    "claim": "Reads DRM property bytes (commonly Widevine deviceUniqueId)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 18,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.media.MediaDrm#getPropertyByteArray(java.lang.String)"
+    }
+  },
+  {
+    "id": "id.firebase_installations.get_id",
+    "category_id": "analytics",
+    "claim": "Reads Firebase Installation ID",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.firebase.installations.FirebaseInstallations#getId()"
+    }
+  },
+  {
+    "id": "id.wifi_info.get_mac_address",
+    "category_id": "fingerprinting",
+    "claim": "Reads Wi-Fi MAC address via WifiInfo.getMacAddress()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "wifi_bluetooth",
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.wifi.WifiInfo#getMacAddress()"
+    }
+  },
+  {
+    "id": "id.wifi_info.get_bssid",
+    "category_id": "location_sensors",
+    "claim": "Reads connected Wi-Fi AP BSSID",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "wifi_bluetooth",
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.wifi.WifiInfo#getBSSID()"
+    }
+  },
+  {
+    "id": "id.wifi_info.get_ssid",
+    "category_id": "location_sensors",
+    "claim": "Reads connected Wi-Fi SSID",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "wifi_bluetooth",
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.wifi.WifiInfo#getSSID()"
+    }
+  },
+  {
+    "id": "id.bluetooth.get_address",
+    "category_id": "fingerprinting",
+    "claim": "Reads Bluetooth hardware address",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "wifi_bluetooth",
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.bluetooth.BluetoothAdapter#getAddress()"
+    }
+  },
+  {
+    "id": "id.package_manager.get_installed_packages",
+    "category_id": "fingerprinting",
+    "claim": "Enumerates installed applications via getInstalledPackages(int)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.pm.PackageManager#getInstalledPackages(int)"
+    }
+  },
+  {
+    "id": "id.package_manager.get_installed_packages_flags",
+    "category_id": "fingerprinting",
+    "claim": "Enumerates installed applications (API 33+ flags overload)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 33,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.pm.PackageManager#getInstalledPackages(android.content.pm.PackageManager.PackageInfoFlags)"
+    }
+  },
+  {
+    "id": "id.package_manager.get_installed_applications",
+    "category_id": "fingerprinting",
+    "claim": "Enumerates installed applications via getInstalledApplications(int)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.pm.PackageManager#getInstalledApplications(int)"
+    }
+  },
+  {
+    "id": "id.package_manager.query_intent_activities",
+    "category_id": "fingerprinting",
+    "claim": "Queries installed apps handling an intent",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.pm.PackageManager#queryIntentActivities(android.content.Intent,int)"
+    }
+  },
+  {
+    "id": "id.package_manager.query_intent_services",
+    "category_id": "fingerprinting",
+    "claim": "Queries installed services handling an intent",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.pm.PackageManager#queryIntentServices(android.content.Intent,int)"
+    }
+  },
+  {
+    "id": "id.webview.get_user_agent",
+    "category_id": "fingerprinting",
+    "claim": "Reads WebView default User-Agent string",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 17,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.webkit.WebSettings#getDefaultUserAgent(android.content.Context)"
+    }
+  },
+  {
+    "id": "id.statfs.get_total_bytes",
+    "category_id": "fingerprinting",
+    "claim": "Queries storage size via StatFs.getTotalBytes() (device fingerprint signal)",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 18,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.os.StatFs#getTotalBytes()"
+    }
+  },
+  {
+    "id": "id.timezone.get_default",
+    "category_id": "fingerprinting",
+    "claim": "Reads device timezone",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.util.TimeZone#getDefault()"
+    }
+  },
+  {
+    "id": "id.locale.get_default",
+    "category_id": "fingerprinting",
+    "claim": "Reads device default locale",
+    "evidence_tier": "E1",
+    "confidence": "low",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "java.util.Locale#getDefault()"
+    }
+  }
+]

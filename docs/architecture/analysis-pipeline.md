@@ -1,33 +1,36 @@
 # Analysis pipeline and worker contract
 
-**Status:** target design; no production analyzer is enabled yet. Decisions are based on [static corpus research](../research/privacy-corpus-static.md), [large APK benchmarks](../research/tool-benchmark-large-apks.md) and [worker experiments](../research/parser-isolation-spike.md).
+**Status:** implemented in `v0.2.0` (`appprism-static 2.0.0`, KB v2, schema v2 worker documents, cross-platform capability-based supervision).
 
-## Worker and stage contract
+## Worker boundary and isolation backends
 
-The local service owns immutable input manifests, job admission, cancellation, progress, result validation, persistence and cleanup. One validated WorkerBackend receives a job ID, exact build/member hashes, pinned extractor/config/image, read-only inputs, private output directory and explicit resource budgets. No user-controlled shell commands, network egress, home/secrets/sockets or broad host mounts. Enforce CPU/RAM/PID/time/disk/output limits and terminate the complete job tree; validate schema/size/path/hash of outputs as untrusted. Do not expose the workspace DB to workers. Keep ordinary CI and synthetic protocol tests independent of hardware-dependent isolation checks. Capability detection and actual supported-host tests are required before enabling untrusted APK parsing. Colima/VZ is the initial candidate where available; QEMU/Seatbelt remains an unvalidated alternative. No unsafe process fallback.
+The host service owns immutable `JobManifest` creation, admission, cancellation (`threading.Event`), bounded `stdout`/`stderr` collection (separate caps, zero busy-spin), strict `schema_version == 2` validation, persistence in `RunsStore`, `BuildStore` synchronization, and container/staging cleanup.
 
-## Stages
+`worker_supervisor.py` discovers the strongest available backend (overridable via `APPPRISM_WORKER_BACKEND` or locked via `APPPRISM_REQUIRE_CONTAINER=1` / `--require-container`):
 
-| Stage | Output / requirements |
-|---|---|
-| Identity and manifest | Member metadata, verified signer state, dependency/variant/split coverage; permissions, effective components, intent filters, queries, metadata, network config, API-level conditions |
-| Structural extraction | All available multidex members, class/method definitions/references, invoke/field instructions, selected constants, resources, assets and ELF ABI/import inventory with original coordinates |
-| Local semantics | Targeted CFG/register constant propagation, moves/clobber, branch joins, exception edges, wide args/range invokes, field reads/writes; explicit unresolved values |
-| Schema/event extraction | Map/Pair/JSONObject, serializers and DTOs (Moshi/Gson/Kotlinx/Jackson/Protobuf), generated serializer descriptors and Protobuf message metadata, getter-to-field relations, event keys/attributes, first-party analytics wrappers, span/performance labels, HTTP header construction, consent/default configuration, triggers/queue/flush/retry candidates |
-| Detection | Indexed exact/typed argument and relation rules, SDK attribution and data categories; known/unknown guards, evidence and coverage |
-| Targeted deeper analysis | Optional bounded callgraph and interprocedural paths, JADX navigation, FlowDroid, JNI/native disassembly and AOT/JS/WebView analysis; independent stage status |
-| Presentation | Immutable findings, search, evidence locations, build/version comparison, exports with redaction |
+1. **Docker / Podman (`isolation_level="container"`):** runs `appprism/worker:v2` with `--pull=never`, `--network=none`, `--read-only`, `--user=1000:1000`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--ipc=none`, `--log-driver=none`, `--cpus`, `--memory`/`--memory-swap`, `--pids-limit`, `--ulimit nofile=256:256`, read-only `/input` bind mount, and bounded `tmpfs` `/output`. Checks `State.OOMKilled` explicitly and always removes containers with `rm --force --volumes`.
+2. **Bubblewrap (`isolation_level="namespace_sandbox"`):** Linux-only `--unshare-net --unshare-pid --die-with-parent` sandbox with read-only root and `/input` mounts.
+3. **Process sandbox (`isolation_level="process_sandbox"`):** minimal-env isolated subprocess with POSIX `RLIMIT_CPU` / `RLIMIT_NOFILE` / `RLIMIT_FSIZE` limits applied inside `worker.py`, `0o400`/`0o700` staging, and wall-time termination. Always clearly labeled in UI/CLI/exports and rejected when `--require-container` is enabled.
 
-Preserve separate observation and interpretation. DEX coordinates include exact member and DEX digest, method descriptor and offset unit (DEX code units vs file byte offsets); native coordinates include ABI, ELF digest, symbol/section/offset. Store raw target, normalized signature, stage/tool/schema versions and reason for uncertainty. Class definition, method reference, invoke instruction, field reference, literal, resolved argument and relation are distinct. Never treat a literal or method reference as execution. Native imports or Flutter/JS markers are inventory, not native dataflow. Record manifest entrypoint resolution, native library loading, JNI boundary, opaque asset format and protected/unsupported coverage separately. Small managed-code coverage or zero known API matches cannot imply clean. Schema, populated value, request construction, actual delivery and recipient are separate relations. Local VPN detection, policy/configuration, UI warning, potential remote decision and actual enforcement are independent evidence dimensions.
+## Extraction stages (`appprism-static 2.0.0`)
 
-## Scaling and reusable results
+| Stage | Module | Output / Guarantees |
+| --- | --- | --- |
+| Manifest & NSC | `analyzers/axml.py` | Binary AXML manifest (`package_name`, `long_version_code`, SDK levels, splits, security flags, permissions, components with inferred `exported`, queries, `meta-data`) and Network Security Config (`cleartextPermitted`, `trusts_user_certs`, pinned domains). |
+| Signatures | `analyzers/signatures.py` | Detects v1/v2/v3 APK signing schemes, extracts X.509 certificates via OpenSSL, and runs `apksigner` when installed; never fabricates `current_signer_sha256s` when cryptographically unverified. |
+| Native & Assets | `analyzers/native.py` | Pure-Python ELF32/ELF64 inspector (PIE/NX/RELRO, `.dynsym` JNI exports, notable imports, markers, URLs), framework detection (Flutter, React Native, Unity, Xamarin/MAUI, Cordova/Capacitor, Godot, NDK), and textual asset URL scanner. |
+| Resources | `analyzers/axml.py` | `resources.arsc` URL string extraction with strict DNS normalization. |
+| Streaming DEX | `analyzers/dex.py` | Per-DEX binary parser (DEX 035–041, full Dalvik opcode width table + switch/array payloads) with intraprocedural constant propagation (`const*`, `const-string`, `move*`, branch-join clearing, `invoke*` resolved arguments). Scans every `classes*.dex` independently without global cutoff across DEX files. |
+| Evaluation | `knowledge/v2.py` | O(1) hash-indexed evaluation across 229 rules (`method_exact`, `method_call_arg`, `class_exact`, `class_prefix`, `field_exact`, `domain_subdomain`, `string_exact`, `permission`, `manifest_flag`, `native_symbol`, `native_string`). |
+| Permission correlation | `analyzers/static_engine.py` | Maps declared sensitive permissions to `E1` rule matches (`api_reference_found`, `declared_only`, or `not_mapped`). |
 
-The first exploratory corpus has over 15 million invokes and 11 million field accesses in five base APKs; the [second corpus](../research/privacy-corpus-static-batch2.md) has over 27 million invokes and 19 million field accesses in nine additional bases. A fixed global 250,000-call cutoff is not a suitable default. Process member/DEX/method segments sequentially or with bounded concurrency, emit batches, intern descriptors, store compact indexed observations/relations in SQLite or content-addressed segmented outputs, and benchmark disk/index cost before committing the physical schema. Avoid retaining all instructions, objects or whole callgraphs in RAM. Measure parser internal memory separately from result storage. Keep seen/processed/matched/omitted counters, segment boundaries, stage reasons and failure details; a limit produces explicit partial results, not success. Checkpoint completed segments atomically; resume or retry without double-counting, never overwrite a previous immutable run.
+## Persistence and instant KB re-evaluation
 
-Cache extraction by member hashes, extractor/config/schema/model versions and scope; evaluation additionally keys by KB/rule snapshot. Re-evaluate stored observations without re-parsing when required inputs exist; invalidate only dependent stages. Adding/removing a split changes build scope. Queue budgets are per stage and host, not arbitrary fixed product claims. Profiles are configurable presets of capabilities, not mandatory chains of MobSF/Quark/JADX. Androguard 4.1.4 is a primary extractor candidate; independently validate field-level correctness and memory on fixtures before fixing it. Use Android apksigner for cryptographic signature verification; alternative parsers or native tools require measured value. Full decompilation is on demand, not ground truth.
+- `analysis_runs` stores the immutable structured report (without bulky raw observations) along with indexed summary columns (`package_name`, `version_name`, `version_code`, `signature_state`, `finding_count`, `category_counts`, `isolation_backend`, `isolation_level`, `parent_run_id`).
+- `analysis_observations` stores gzip-compressed canonical JSON observations with `payload_sha256` verification.
+- `RunsStore.reevaluate_run(run_id)` re-evaluates those stored observations against updated KB packs without invoking the APK parser or container, creating a linked child run (`parent_run_id = run_id`, `isolation_level = "observations_only"`).
+- `sync_run_to_build_store()` records `APKMember` observations and resolved `BuildCandidate` snapshots into `BuildStore` after each run.
 
-## Runtime research (after static release)
+## Evidence ceiling and future runtime work
 
-Optional isolated Android environment with exact APK set, compatible device profile, synthetic test identities/accounts, documented user authorization and controlled network profiles. Reset environment between comparable scenarios. Record API call/arguments/return, route/network observation, DNS/TCP/TLS/HTTP metadata, actual visible payload and performance events as different event types. Keep timing precision, capture point, correlation method, tool/image/scenario hashes and coverage. Use data minimization, redaction and private traces. VPN state, observed routing, identifier collection, actual recipient/payload and identity linkage are independent research questions. A suspected VPN bypass or deanonymization requires actual controlled evidence; no operational deanonymization of real users, stealth interception, automatic execution on a daily phone or assertion of server-side behavior from APK code. Missing observations remain unknown/not observed in tested scope.
-
-See [knowledge and evidence model](evidence-and-knowledge-base.md), [split build contract](acquisition-and-analysis.md) and [implementation plan](../implementation-plan.md).
+All static stages remain strictly bounded at `E0` (manifest/strings/domains) and `E1` (code/symbol references). Runtime verification (`E3`) in isolated Android environments remains future work; see [roadmap](../roadmap.md).

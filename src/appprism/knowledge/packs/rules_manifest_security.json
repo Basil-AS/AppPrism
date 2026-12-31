@@ -1,0 +1,444 @@
+[
+  {
+    "id": "manifest.flag.debuggable",
+    "category_id": "manifest_security",
+    "claim": "Application is marked android:debuggable='true'",
+    "evidence_tier": "E0",
+    "confidence": "high",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "debuggable"
+    }
+  },
+  {
+    "id": "manifest.flag.allow_backup",
+    "category_id": "manifest_security",
+    "claim": "Application permits ADB/cloud backups (android:allowBackup='true')",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "allow_backup"
+    }
+  },
+  {
+    "id": "manifest.flag.cleartext_traffic",
+    "category_id": "manifest_security",
+    "claim": "Application permits cleartext HTTP traffic (usesCleartextTraffic='true')",
+    "evidence_tier": "E0",
+    "confidence": "high",
+    "data_categories": [
+      "security_config",
+      "network_state"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "uses_cleartext_traffic"
+    }
+  },
+  {
+    "id": "manifest.flag.nsc_trusts_user_certs",
+    "category_id": "manifest_security",
+    "claim": "Network Security Config trusts user-installed CA certificates",
+    "evidence_tier": "E0",
+    "confidence": "high",
+    "data_categories": [
+      "security_config",
+      "network_state"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "nsc_trusts_user_certs"
+    }
+  },
+  {
+    "id": "manifest.flag.nsc_cleartext",
+    "category_id": "manifest_security",
+    "claim": "Network Security Config allows cleartext traffic globally",
+    "evidence_tier": "E0",
+    "confidence": "high",
+    "data_categories": [
+      "security_config",
+      "network_state"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "nsc_cleartext_permitted"
+    }
+  },
+  {
+    "id": "manifest.flag.legacy_storage",
+    "category_id": "manifest_security",
+    "claim": "Application opts into requestLegacyExternalStorage",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "files_media",
+      "security_config"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "request_legacy_external_storage"
+    }
+  },
+  {
+    "id": "manifest.flag.boot_receiver",
+    "category_id": "manifest_security",
+    "claim": "Declares a receiver for BOOT_COMPLETED / startup persistence",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "has_boot_receiver"
+    }
+  },
+  {
+    "id": "manifest.flag.exported_unprotected",
+    "category_id": "manifest_security",
+    "claim": "Declares exported service/receiver/provider without permission guard",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "owasp-masvs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "manifest_flag",
+      "pattern": "has_unprotected_exported_component"
+    }
+  },
+  {
+    "id": "perm.query_all_packages",
+    "category_id": "fingerprinting",
+    "claim": "Requests QUERY_ALL_PACKAGES permission (full package inventory)",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.QUERY_ALL_PACKAGES"
+    }
+  },
+  {
+    "id": "perm.package_usage_stats",
+    "category_id": "personal_data",
+    "claim": "Requests PACKAGE_USAGE_STATS permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.PACKAGE_USAGE_STATS"
+    }
+  },
+  {
+    "id": "perm.bind_accessibility",
+    "category_id": "personal_data",
+    "claim": "Requests or binds AccessibilityService privilege",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "accessibility"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.BIND_ACCESSIBILITY_SERVICE"
+    }
+  },
+  {
+    "id": "perm.system_alert_window",
+    "category_id": "manifest_security",
+    "claim": "Requests SYSTEM_ALERT_WINDOW (overlay) permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.SYSTEM_ALERT_WINDOW"
+    }
+  },
+  {
+    "id": "perm.request_install_packages",
+    "category_id": "manifest_security",
+    "claim": "Requests REQUEST_INSTALL_PACKAGES permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "security_config"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.REQUEST_INSTALL_PACKAGES"
+    }
+  },
+  {
+    "id": "perm.read_phone_state",
+    "category_id": "fingerprinting",
+    "claim": "Requests READ_PHONE_STATE permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "device_id",
+      "carrier_info"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.READ_PHONE_STATE"
+    }
+  },
+  {
+    "id": "perm.read_privileged_phone_state",
+    "category_id": "fingerprinting",
+    "claim": "Requests READ_PRIVILEGED_PHONE_STATE permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.READ_PRIVILEGED_PHONE_STATE"
+    }
+  },
+  {
+    "id": "perm.access_fine_location",
+    "category_id": "location_sensors",
+    "claim": "Requests ACCESS_FINE_LOCATION permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.ACCESS_FINE_LOCATION"
+    }
+  },
+  {
+    "id": "perm.access_background_location",
+    "category_id": "location_sensors",
+    "claim": "Requests ACCESS_BACKGROUND_LOCATION permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.ACCESS_BACKGROUND_LOCATION"
+    }
+  },
+  {
+    "id": "perm.record_audio",
+    "category_id": "location_sensors",
+    "claim": "Requests RECORD_AUDIO permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "audio"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.RECORD_AUDIO"
+    }
+  },
+  {
+    "id": "perm.camera",
+    "category_id": "location_sensors",
+    "claim": "Requests CAMERA permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "camera"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.CAMERA"
+    }
+  },
+  {
+    "id": "perm.read_contacts",
+    "category_id": "personal_data",
+    "claim": "Requests READ_CONTACTS permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "contacts"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.READ_CONTACTS"
+    }
+  },
+  {
+    "id": "perm.read_sms",
+    "category_id": "personal_data",
+    "claim": "Requests READ_SMS permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "sms"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.READ_SMS"
+    }
+  },
+  {
+    "id": "perm.read_call_log",
+    "category_id": "personal_data",
+    "claim": "Requests READ_CALL_LOG permission",
+    "evidence_tier": "E0",
+    "confidence": "medium",
+    "data_categories": [
+      "call_log"
+    ],
+    "source_ids": [
+      "aosp-manifest"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "android.permission.READ_CALL_LOG"
+    }
+  },
+  {
+    "id": "perm.ad_id",
+    "category_id": "ads",
+    "claim": "Requests com.google.android.gms.permission.AD_ID permission",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "permission",
+      "pattern": "com.google.android.gms.permission.AD_ID"
+    }
+  }
+]

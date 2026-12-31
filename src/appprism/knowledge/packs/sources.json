@@ -1,0 +1,90 @@
+[
+  {
+    "id": "aosp-api",
+    "publisher": "Android Open Source Project",
+    "url": "https://developer.android.com/reference",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Android Developers API reference (Apache-2.0)."
+  },
+  {
+    "id": "aosp-manifest",
+    "publisher": "Android Open Source Project",
+    "url": "https://developer.android.com/guide/topics/manifest/manifest-intro",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Android App Manifest and Network Security Config documentation (Apache-2.0)."
+  },
+  {
+    "id": "firebase-docs",
+    "publisher": "Google Firebase",
+    "url": "https://firebase.google.com/docs/android/setup",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Firebase Android SDK documentation and public API signatures."
+  },
+  {
+    "id": "google-play-services",
+    "publisher": "Google",
+    "url": "https://developers.google.com/android/guides/overview",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Google Play Services public API signatures."
+  },
+  {
+    "id": "appmetrica-sdk",
+    "publisher": "Yandex",
+    "url": "https://github.com/appmetrica/appmetrica-sdk-android",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "AppMetrica Android SDK public package and API signatures."
+  },
+  {
+    "id": "adjust-sdk",
+    "publisher": "Adjust",
+    "url": "https://github.com/adjust/android_sdk",
+    "license_spdx": "MIT",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Adjust Android SDK public signatures (MIT)."
+  },
+  {
+    "id": "sentry-android",
+    "publisher": "Sentry",
+    "url": "https://github.com/getsentry/sentry-java",
+    "license_spdx": "MIT",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Sentry Android SDK public signatures (MIT)."
+  },
+  {
+    "id": "segment-android",
+    "publisher": "Twilio Segment",
+    "url": "https://github.com/segmentio/analytics-android",
+    "license_spdx": "MIT",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Segment Analytics Android/Kotlin SDK public signatures (MIT)."
+  },
+  {
+    "id": "exodus-trackers",
+    "publisher": "Exodus Privacy",
+    "url": "https://reports.exodus-privacy.eu.org/en/trackers/",
+    "license_spdx": "ODbL-1.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Public tracker package signatures and domains."
+  },
+  {
+    "id": "owasp-masvs",
+    "publisher": "OWASP Mobile Security",
+    "url": "https://mas.owasp.org/MASVS/",
+    "license_spdx": "CC-BY-4.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "OWASP MASVS / MASTG static security checks (CC-BY-4.0)."
+  },
+  {
+    "id": "public-sdk-docs",
+    "publisher": "Respective SDK Vendors",
+    "url": "https://developer.android.com/privacy",
+    "license_spdx": "Apache-2.0",
+    "redistribution_decision": "attribution_required",
+    "attribution": "Publicly documented SDK class namespaces and service endpoints."
+  }
+]

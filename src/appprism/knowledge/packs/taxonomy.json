@@ -1,0 +1,78 @@
+{
+  "categories": [
+    {
+      "id": "vpn_proxy_tor",
+      "label": "VPN, Proxy & Tor"
+    },
+    {
+      "id": "fingerprinting",
+      "label": "Identifiers & Fingerprinting"
+    },
+    {
+      "id": "analytics",
+      "label": "Analytics"
+    },
+    {
+      "id": "ads",
+      "label": "Advertising"
+    },
+    {
+      "id": "trackers",
+      "label": "Trackers & Attribution"
+    },
+    {
+      "id": "telemetry",
+      "label": "Diagnostics & Telemetry"
+    },
+    {
+      "id": "anti_fraud_integrity",
+      "label": "Anti-Fraud & Integrity"
+    },
+    {
+      "id": "location_sensors",
+      "label": "Location & Sensors"
+    },
+    {
+      "id": "personal_data",
+      "label": "Contacts, SMS, Calls & Files"
+    },
+    {
+      "id": "dynamic_code",
+      "label": "Dynamic Code & Reflection"
+    },
+    {
+      "id": "manifest_security",
+      "label": "Manifest & Network Security"
+    },
+    {
+      "id": "native_code",
+      "label": "Native Code (ELF / JNI)"
+    }
+  ],
+  "data_categories": [
+    "network_state",
+    "vpn_proxy",
+    "device_id",
+    "advertising_id",
+    "app_install_id",
+    "hardware_info",
+    "carrier_info",
+    "wifi_bluetooth",
+    "location",
+    "installed_apps",
+    "usage_telemetry",
+    "diagnostics",
+    "contacts",
+    "sms",
+    "call_log",
+    "calendar",
+    "camera",
+    "audio",
+    "clipboard",
+    "files_media",
+    "accessibility",
+    "integrity",
+    "dynamic_execution",
+    "security_config"
+  ]
+}

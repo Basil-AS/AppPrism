@@ -820,7 +820,7 @@ def test_current_layout_at_version_one_upgrades_and_preserves_saved_resolution(
     assert reopened.get_candidate(resolution.id) == initial
     assert reopened.save(initial) == resolution
     with sqlite3.connect(catalog.database_path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_reconcile_archived_split_pins_the_selected_parser_observation(tmp_path):

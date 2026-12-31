@@ -11,6 +11,7 @@ from enum import Enum
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _STATIC_TOOLS = {
     "androguard",
+    "appprism-static",
     "apktool",
     "apksigner",
     "apksleuth",

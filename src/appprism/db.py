@@ -86,24 +86,92 @@ CREATE INDEX IF NOT EXISTS build_resolution_members_by_manifest
 """
 
 
-_SCHEMA_VERSION = 2
+_ANALYSIS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS analysis_runs (
+    id TEXT PRIMARY KEY,
+    artifact_sha256 TEXT NOT NULL REFERENCES blobs(sha256),
+    parent_run_id TEXT REFERENCES analysis_runs(id),
+    config_sha256 TEXT NOT NULL,
+    extractor_name TEXT NOT NULL,
+    extractor_version TEXT NOT NULL,
+    knowledge_version TEXT NOT NULL,
+    knowledge_sha256 TEXT NOT NULL,
+    isolation_backend TEXT NOT NULL,
+    isolation_level TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('completed', 'partial', 'failed')),
+    package_name TEXT,
+    version_name TEXT,
+    version_code TEXT,
+    signature_state TEXT,
+    finding_count INTEGER NOT NULL CHECK(finding_count >= 0),
+    category_counts TEXT NOT NULL CHECK(json_valid(category_counts)),
+    created_at TEXT NOT NULL,
+    document TEXT NOT NULL CHECK(json_valid(document))
+);
+CREATE INDEX IF NOT EXISTS analysis_runs_by_artifact
+    ON analysis_runs(artifact_sha256, created_at DESC, id);
+CREATE TABLE IF NOT EXISTS analysis_observations (
+    run_id TEXT PRIMARY KEY REFERENCES analysis_runs(id) ON DELETE CASCADE,
+    payload_gzip BLOB NOT NULL,
+    payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256) = 64),
+    byte_size INTEGER NOT NULL CHECK(byte_size >= 0)
+);
+CREATE TABLE IF NOT EXISTS analysis_jobs (
+    id TEXT PRIMARY KEY,
+    artifact_sha256 TEXT NOT NULL REFERENCES blobs(sha256),
+    idempotency_key TEXT UNIQUE,
+    status TEXT NOT NULL CHECK(
+        status IN ('queued', 'running', 'completed', 'partial', 'failed', 'cancelled', 'unavailable')
+    ),
+    run_id TEXT REFERENCES analysis_runs(id),
+    reason TEXT,
+    require_container INTEGER NOT NULL DEFAULT 0 CHECK(require_container IN (0, 1)),
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS analysis_jobs_by_status
+    ON analysis_jobs(status, created_at ASC);
+"""
+
+
+_SCHEMA_VERSION = 3
 _SIGNATURE_OBSERVATION_INDEX = """
 CREATE INDEX IF NOT EXISTS apk_signatures_by_member
     ON apk_signature_observations(member_sha256)
 """
 
 
+def _connect(path: Path) -> sqlite3.Connection:
+    connection = sqlite3.connect(path, timeout=30)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 30000")
+    return connection
+
+
+def _execute_ddl(connection: sqlite3.Connection, sql: str) -> None:
+    """Run semicolon-delimited DDL statements inside the caller's transaction."""
+    buffer = ""
+    for line in sql.splitlines():
+        buffer += line + "\n"
+        if sqlite3.complete_statement(buffer):
+            statement = buffer.strip()
+            buffer = ""
+            if statement:
+                connection.execute(statement)
+    if buffer.strip():
+        connection.execute(buffer.strip())
+
+
 def initialize(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with transaction(path) as connection:
+    connection = _connect(path)
+    try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         if not 0 <= version <= _SCHEMA_VERSION:
             raise ValueError(f"unsupported catalog schema version {version}")
-        if version == 0:
-            for statement in (SCHEMA + _BUILD_SCHEMA).split(";"):
-                if statement.strip():
-                    connection.execute(statement)
-        elif version == 1:
+        if version == 1:
             columns = tuple(
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(apk_members)")
@@ -113,17 +181,33 @@ def initialize(path: Path) -> None:
                     "unsupported pre-release build catalog layout; "
                     "open this catalog with the revision that created it"
                 )
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = NORMAL")
+        connection.execute("BEGIN IMMEDIATE")
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            _execute_ddl(connection, SCHEMA + _BUILD_SCHEMA + _ANALYSIS_SCHEMA)
+        elif version == 1:
+            connection.execute(_SIGNATURE_OBSERVATION_INDEX)
+            _execute_ddl(connection, _ANALYSIS_SCHEMA)
+        elif version == 2:
+            _execute_ddl(connection, _ANALYSIS_SCHEMA)
 
         if version < _SCHEMA_VERSION:
             connection.execute(_SIGNATURE_OBSERVATION_INDEX)
             connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+        connection.commit()
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 @contextmanager
 def transaction(path: Path) -> Iterator[sqlite3.Connection]:
-    connection = sqlite3.connect(path, timeout=30)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
+    connection = _connect(path)
     try:
         connection.execute("BEGIN IMMEDIATE")
         yield connection
@@ -136,10 +220,23 @@ def transaction(path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def query(path: Path, sql: str, parameters: tuple = ()) -> list[sqlite3.Row]:
-    connection = sqlite3.connect(path, timeout=30)
+    connection = _connect(path)
     try:
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
         return list(connection.execute(sql, parameters))
+    finally:
+        connection.close()
+
+
+@contextmanager
+def read_snapshot(path: Path) -> Iterator[sqlite3.Connection]:
+    """Open a consistent read transaction spanning multiple SELECT queries."""
+    connection = _connect(path)
+    try:
+        connection.execute("BEGIN")
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()

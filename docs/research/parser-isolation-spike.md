@@ -1,5 +1,9 @@
 # Parser isolation feasibility spike
 
+> Historical experiment. Statements about disabled analysis describe the state
+> at the time of this spike. The later alpha ships a pinned Colima/VZ supervisor;
+> use the [current roadmap](../roadmap.md) for implementation status and next work.
+
 **Host tested:** macOS 27.2.1, arm64, 10 logical CPUs. **Date:** 2026-12-01.
 **Status:** the original Colima/container comparison used only owned helper fixtures. A later QEMU follow-up parsed a real APK under a deny-default profile; neither experiment is a macOS 15 validation or a security certification.
 

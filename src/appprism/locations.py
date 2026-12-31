@@ -1,8 +1,10 @@
-"""Typed static source coordinates; these do not imply execution or coverage."""
+"""Unified typed static source coordinates with stable formatting and serialization."""
+
+from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -42,6 +44,21 @@ class DexLocation:
         if self.offset_unit not in ("byte", "code_unit"):
             raise ValueError("invalid offset unit")
 
+    def format(self) -> str:
+        unit = "code-unit" if self.offset_unit == "code_unit" else "byte"
+        return f"{self.member_sha256}!{self.dex_name}:{self.method}@{unit}:0x{self.offset:x}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "dex",
+            "member_sha256": self.member_sha256,
+            "dex_sha256": self.dex_sha256,
+            "dex_name": self.dex_name,
+            "method": self.method,
+            "offset": self.offset,
+            "offset_unit": self.offset_unit,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class ManifestElement:
@@ -65,10 +82,7 @@ class ManifestElement:
 
 @dataclass(frozen=True, slots=True)
 class ManifestLocation:
-    """Path from root to element, including root; indices count same expanded names.
-
-    The root index is zero. None denotes no namespace; prefixes are not used.
-    """
+    """Path from root to element, including root; indices count same expanded names."""
 
     member_sha256: str
     path: tuple[ManifestElement, ...]
@@ -85,15 +99,34 @@ class ManifestLocation:
                 "manifest path must start with the unqualified manifest root"
             )
 
+    def format(self) -> str:
+        segments = "/".join(f"{el.local_name}[{el.sibling_index}]" for el in self.path)
+        return f"{self.member_sha256}!AndroidManifest.xml:/{segments}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "manifest",
+            "member_sha256": self.member_sha256,
+            "path": [
+                {
+                    "namespace_uri": el.namespace_uri,
+                    "local_name": el.local_name,
+                    "sibling_index": el.sibling_index,
+                }
+                for el in self.path
+            ],
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class NativeLocation:
-    """A byte offset from the beginning of a specific ELF file."""
+    """A byte offset or exported symbol inside a specific ELF file."""
 
     member_sha256: str
     elf_sha256: str
     path: str
     byte_offset: int
+    symbol: str | None = None
 
     def __post_init__(self) -> None:
         _digest(self.member_sha256, "member_sha256")
@@ -101,5 +134,68 @@ class NativeLocation:
         _text(self.path, "path")
         _offset(self.byte_offset)
 
+    def format(self) -> str:
+        tail = f"#{self.symbol}" if self.symbol else f"@byte:0x{self.byte_offset:x}"
+        return f"{self.member_sha256}!{self.path}{tail}"
 
-StaticLocation = DexLocation | ManifestLocation | NativeLocation
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "native",
+            "member_sha256": self.member_sha256,
+            "elf_sha256": self.elf_sha256,
+            "path": self.path,
+            "byte_offset": self.byte_offset,
+            "symbol": self.symbol,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceLocation:
+    """A coordinate inside resources.arsc, network_security_config, or assets/."""
+
+    member_sha256: str
+    path: str
+    key: str
+
+    def __post_init__(self) -> None:
+        _digest(self.member_sha256, "member_sha256")
+        _text(self.path, "path")
+        _text(self.key, "key")
+
+    def format(self) -> str:
+        return f"{self.member_sha256}!{self.path}:{self.key}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "resource",
+            "member_sha256": self.member_sha256,
+            "path": self.path,
+            "key": self.key,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveLocation:
+    """A member-level coordinate inside an imported APK/container archive."""
+
+    member_sha256: str
+    path: str
+
+    def __post_init__(self) -> None:
+        _digest(self.member_sha256, "member_sha256")
+        _text(self.path, "path")
+
+    def format(self) -> str:
+        return f"{self.member_sha256}!{self.path}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "archive",
+            "member_sha256": self.member_sha256,
+            "path": self.path,
+        }
+
+
+StaticLocation = (
+    DexLocation | ManifestLocation | NativeLocation | ResourceLocation | ArchiveLocation
+)

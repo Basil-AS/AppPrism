@@ -112,3 +112,26 @@ test("API client rejects non-API and cross-origin URLs before fetch", async () =
   await assert.rejects(client.request("/other/path"), /API path/);
   assert.equal(fetchCount, 1);
 });
+
+test("init resumes session via cookie on reload and sends X-AppPrism-CSRF on mutations", async () => {
+  const calls = [];
+  const client = createApiClient(origin, async (...args) => {
+    calls.push(args);
+    if (args[0] === "/api/session" && args[1].method === "GET") {
+      return response({
+        access_token: token,
+        csrf_token: "csrf-123",
+        token_type: "bearer",
+        version: "0.2.0",
+      });
+    }
+    return response({ ok: true });
+  });
+
+  await client.init(`${origin}/`, () => {});
+  assert.equal(client.getVersion(), "0.2.0");
+
+  await client.request("/api/v1/artifacts/abc/jobs", { method: "POST" });
+  assert.equal(calls[1][1].headers.get("Authorization"), `Bearer ${token}`);
+  assert.equal(calls[1][1].headers.get("X-AppPrism-CSRF"), "csrf-123");
+});

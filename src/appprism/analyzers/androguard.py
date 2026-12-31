@@ -7,6 +7,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+# Androguard 4.1.4 renders parameter descriptors with spaces. Match the whole
+# method before canonicalizing; stopping at the first space loses overloads.
+_METHOD_TARGET = re.compile(
+    r"L[^;,\s]+;->[^,(\s]+\([^)]*\)(?:\[*L[^;,\s]+;|\[*[BCDFIJSZ]|V)"
+)
+
 
 @dataclass(frozen=True, slots=True)
 class AnalyzerLimits:
@@ -102,6 +108,13 @@ def _optional_string(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
+def _code_units(byte_offset: int) -> int:
+    """Androguard get_instructions_idx() counts bytes, DEX addresses use u16s."""
+    if type(byte_offset) is not int or byte_offset < 0 or byte_offset % 2:
+        raise ValueError("invalid DEX instruction byte offset")
+    return byte_offset // 2
+
+
 def build_static_model(
     *,
     apk: Any,
@@ -177,7 +190,7 @@ def build_static_model(
                         dex_complete = False
                         break
                     method_name = str(method.get_name())
-                    descriptor = str(method.get_descriptor())
+                    descriptor = "".join(str(method.get_descriptor()).split())
                     methods.append(
                         MethodRef(
                             dex_name=dex_name,
@@ -203,7 +216,7 @@ def build_static_model(
                         opcode = str(instruction.get_name())
                         output = str(instruction.get_output())
                         if opcode.startswith("invoke-"):
-                            target_match = re.search(r"L[^,\s]+;->[^,\s]+", output)
+                            target_match = _METHOD_TARGET.search(output)
                             if target_match:
                                 callsites.append(
                                     CallsiteRef(
@@ -211,9 +224,11 @@ def build_static_model(
                                         class_descriptor=class_descriptor,
                                         method_name=method_name,
                                         method_descriptor=descriptor,
-                                        instruction_offset_code_units=int(offset),
+                                        instruction_offset_code_units=_code_units(
+                                            offset
+                                        ),
                                         opcode=opcode,
-                                        target=target_match.group(0),
+                                        target="".join(target_match.group(0).split()),
                                     )
                                 )
                         elif opcode.startswith(("sget", "iget")):
@@ -228,7 +243,9 @@ def build_static_model(
                                         class_descriptor=class_descriptor,
                                         method_name=method_name,
                                         method_descriptor=descriptor,
-                                        instruction_offset_code_units=int(offset),
+                                        instruction_offset_code_units=_code_units(
+                                            offset
+                                        ),
                                         opcode=opcode,
                                         target=(
                                             f"{target_match.group(1)}->"

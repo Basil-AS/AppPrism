@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import time
+import zipfile
 from importlib.metadata import version
 from pathlib import Path
 from urllib.error import HTTPError
@@ -12,6 +13,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 import pytest
+
+from appprism import cli
+from appprism.worker_supervisor import WorkerReadiness
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "localhost"])
@@ -83,7 +87,9 @@ raise SystemExit(main(["open"]))
             released_marker = opened_url.with_suffix(".released")
             with urlopen(f"http://{parsed.netloc}/healthz", timeout=2) as response:
                 assert response.status == 200
-                assert response.read() == b'{"status":"ok"}'
+                body = json.loads(response.read())
+                assert body["status"] == "ok"
+                assert body["version"] == version("appprism")
                 assert response.headers["Referrer-Policy"] == "no-referrer"
 
             exchange_url = f"http://{parsed.netloc}/api/session"
@@ -186,11 +192,182 @@ raise SystemExit(main(["open"]))
         env={**os.environ, "APPPRISM_DATA_DIR": os.fspath(tmp_path / "appprism-data")},
     )
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     secret = urlsplit(opened_url.read_text(encoding="utf-8")).fragment
     assert len(secret) == 43
     assert secret not in result.stderr
     assert "rerun `appprism open`" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "ui_ready,worker_ready", [(True, True), (False, True), (True, False)]
+)
+def test_doctor_reports_readiness_and_fails_for_missing_prerequisites(
+    monkeypatch, tmp_path, capsys, ui_ready, worker_ready
+):
+    if ui_ready:
+        (tmp_path / "index.html").write_text("<html></html>")
+    monkeypatch.setattr(cli, "_web_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        cli,
+        "worker_readiness",
+        lambda: WorkerReadiness(worker_ready, "fixture worker diagnostic"),
+    )
+    monkeypatch.setattr(
+        cli.socket, "socket", lambda *a, **k: pytest.fail("opened port")
+    )
+    code = cli.main(["doctor", "--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert code == (0 if ui_ready and worker_ready else 1)
+    assert report["status"] == ("ready" if code == 0 else "degraded")
+    assert report["checks"]["browser_ui"]["available"] is ui_ready
+    assert report["checks"]["analysis_worker"]["available"] is worker_ready
+    assert report["checks"]["analysis_worker"]["reason"] == "fixture worker diagnostic"
+    assert report["checks"]["knowledge_base"]["rule_count"] >= 200
+    if not ui_ready:
+        assert "npm --prefix web run build" in report["checks"]["browser_ui"]["reason"]
+
+
+def test_setup_worker_builds_cross_platform_image(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli, "_repo_root_if_checkout", lambda: tmp_path)
+    monkeypatch.setattr(
+        cli.shutil,
+        "which",
+        lambda name: "/usr/bin/docker" if name == "docker" else None,
+    )
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append((argv, kwargs["cwd"]))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        cli,
+        "worker_readiness",
+        lambda **kwargs: WorkerReadiness(
+            True,
+            "ready",
+            backend="docker",
+            isolation_level="container",
+            image_id="sha256:" + "a" * 64,
+        ),
+    )
+    assert (
+        cli.main(
+            ["setup-worker", "--backend", "docker", "--image", "appprism/worker:test"]
+        )
+        == 0
+    )
+    assert seen == [
+        (
+            [
+                "docker",
+                "build",
+                "-t",
+                "appprism/worker:test",
+                "-f",
+                "workers/Dockerfile",
+                ".",
+            ],
+            tmp_path,
+        )
+    ]
+    assert "Worker ready: docker (container)" in capsys.readouterr().out
+
+
+def test_setup_worker_errors_when_no_container_cli(monkeypatch, capsys):
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert cli.main(["setup-worker"]) == 1
+    assert "neither Docker nor Podman" in capsys.readouterr().err
+
+
+def test_cli_import_list_analyze_export_diff_gc(tmp_path, capsys):
+    data_dir = str(tmp_path / "catalog")
+    apk1 = tmp_path / "one.apk"
+    apk2 = tmp_path / "two.apk"
+    with zipfile.ZipFile(apk1, "w") as zf:
+        zf.writestr("AndroidManifest.xml", b"stub")
+        zf.writestr("assets/a.txt", b"https://app.adjust.com/v1")
+    with zipfile.ZipFile(apk2, "w") as zf:
+        zf.writestr("AndroidManifest.xml", b"stub")
+        zf.writestr(
+            "assets/a.txt", b"https://app.adjust.com/v1 https://api.mixpanel.com/track"
+        )
+
+    assert cli.main(["import", str(apk1), "--data-dir", data_dir]) == 0
+    imp_out = json.loads(capsys.readouterr().out)
+    assert len(imp_out["imported"]) == 1
+
+    assert cli.main(["list", "--json", "--data-dir", data_dir]) == 0
+    lst_out = json.loads(capsys.readouterr().out)
+    assert len(lst_out["items"]) == 1
+
+    assert (
+        cli.main(
+            [
+                "analyze",
+                str(apk1),
+                "--format",
+                "json",
+                "--backend",
+                "process",
+                "--data-dir",
+                data_dir,
+            ]
+        )
+        == 0
+    )
+    run1 = json.loads(capsys.readouterr().out)
+    run1_id = run1["run_id"]
+
+    assert (
+        cli.main(
+            [
+                "analyze",
+                str(apk2),
+                "--format",
+                "json",
+                "--backend",
+                "process",
+                "--data-dir",
+                data_dir,
+            ]
+        )
+        == 0
+    )
+    run2 = json.loads(capsys.readouterr().out)
+    run2_id = run2["run_id"]
+
+    assert (
+        cli.main(["diff", run1_id, run2_id, "--format", "json", "--data-dir", data_dir])
+        == 0
+    )
+    diff_out = json.loads(capsys.readouterr().out)
+    assert "api.mixpanel.com" in diff_out["domains"]["added"]
+
+    sarif_path = tmp_path / "out.sarif.json"
+    assert (
+        cli.main(
+            [
+                "export",
+                run2_id,
+                "--format",
+                "sarif",
+                "--output",
+                str(sarif_path),
+                "--data-dir",
+                data_dir,
+            ]
+        )
+        == 0
+    )
+    sarif = json.loads(sarif_path.read_text(encoding="utf-8"))
+    assert sarif["version"] == "2.1.0"
+
+    assert cli.main(["gc", "--data-dir", data_dir]) == 0
+    gc_out = json.loads(capsys.readouterr().out)
+    assert "removed_blobs" in gc_out
 
 
 def _wait_for_browser_url(path: Path, service: subprocess.Popen[str]) -> str:
@@ -199,7 +376,9 @@ def _wait_for_browser_url(path: Path, service: subprocess.Popen[str]) -> str:
         if path.exists():
             return path.read_text(encoding="utf-8")
         if service.poll() is not None:
-            _, stderr = service.communicate()
-            pytest.fail(f"AppPrism exited before opening its browser: {stderr}")
-        time.sleep(0.02)
-    pytest.fail("AppPrism did not open its browser")
+            stdout, stderr = service.communicate(timeout=2)
+            raise AssertionError(
+                f"service exited early: {service.returncode}\nstdout: {stdout}\nstderr: {stderr}"
+            )
+        time.sleep(0.05)
+    raise AssertionError("browser opener was not called")

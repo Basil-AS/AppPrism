@@ -1,45 +1,53 @@
-"""APK analysis process used only inside the isolated worker container."""
+"""Isolated static APK analysis worker speaking protocol v1 (document schema v2)."""
 
 from __future__ import annotations
 
 import hashlib
 import io
 import json
+import os
 import sys
 import tarfile
-from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
-from .analyzers.androguard import AnalyzerLimits, extract_static_model
-from .analyzers.behaviors import run_behavior_rules
-from .knowledge import load_core_pack
+try:
+    import resource
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    resource = None  # type: ignore[assignment]
+
+from .analyzers.static_engine import (
+    EXTRACTOR_NAME,
+    EXTRACTOR_VERSION,
+    extract_apk_analysis,
+)
+from .knowledge.v2 import load_pack_v2
 from .worker_manifest import JobManifest
 from .worker_result import MAX_OUTPUT_BYTES
 
 _MAX_FINDINGS = 5000
-ANALYZER_LIMITS = AnalyzerLimits(
-    max_dex_files=64,
-    max_methods=150_000,
-    max_callsites=500_000,
-    max_field_refs=300_000,
-    max_strings=200_000,
-)
 
 
 def analysis_config_sha256() -> str:
-    pack = load_core_pack()
+    """Deterministic digest of extractor version, KB v2 hash, and limits."""
+    pack = load_pack_v2()
     config = {
-        "schema_version": 1,
-        "tool": {"name": "Androguard", "version": "4.1.4"},
+        "schema_version": 2,
+        "extractor": {"name": EXTRACTOR_NAME, "version": EXTRACTOR_VERSION},
         "knowledge_sha256": pack.canonical_sha256,
-        "limits": asdict(ANALYZER_LIMITS),
         "max_findings": _MAX_FINDINGS,
     }
     canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _archive(job: JobManifest, status: str, payload: bytes | None) -> bytes:
+def _archive(
+    job: JobManifest,
+    status: str,
+    payload: bytes | None,
+    *,
+    output_cap: int = MAX_OUTPUT_BYTES,
+) -> bytes:
     files = []
     if payload is not None:
         files.append(
@@ -74,8 +82,8 @@ def _archive(job: JobManifest, status: str, payload: bytes | None) -> bytes:
             member.mtime = 0
             archive.addfile(member, io.BytesIO(data))
     stream = output.getvalue()
-    if len(stream) > MAX_OUTPUT_BYTES:
-        raise ValueError("worker output exceeds the protocol cap")
+    if len(stream) > output_cap:
+        raise ValueError("worker output exceeds the configured output cap")
     return stream
 
 
@@ -90,80 +98,128 @@ def analyze(job_path: Path, input_dir: Path) -> bytes:
     ):
         raise ValueError("worker input set does not match the job manifest")
 
-    pack = load_core_pack()
-    members = []
-    finding_count = 0
-    truncated_findings = False
-    limits = ANALYZER_LIMITS
+    pack = load_pack_v2()
+    members: list[dict[str, Any]] = []
+    observations_by_member: dict[str, list[dict[str, Any]]] = {}
+    remaining_findings = _MAX_FINDINGS
+    truncated_any = False
     for digest in job.member_sha256:
         path = input_dir / digest
-        parsed = extract_static_model(
-            str(path),
+        member_name = (
+            "base.apk" if len(job.member_sha256) == 1 else f"{digest[:12]}.apk"
+        )
+        member_report, obs = extract_apk_analysis(
+            path,
             member_sha256=digest,
-            member_name="base.apk" if len(job.member_sha256) == 1 else f"{digest}.apk",
-            limits=limits,
+            member_name=member_name,
+            pack=pack,
+            max_findings=max(1, remaining_findings),
         )
-        findings = run_behavior_rules(parsed.model, pack)
-        remaining = max(0, _MAX_FINDINGS - finding_count)
-        selected_findings = findings[:remaining]
-        finding_count += len(selected_findings)
-        truncated_findings |= len(selected_findings) != len(findings)
-        members.append(
-            {
-                "sha256": digest,
-                "package_name": parsed.model.package_name,
-                "version_name": parsed.model.version_name,
-                "status": parsed.status,
-                "coverage": {
-                    "dex_files": len(parsed.model.dex_names),
-                    "parsed_dex_files": len(parsed.model.bytecode_dex_names),
-                    "methods": len(parsed.model.methods),
-                    "callsites": len(parsed.model.callsites),
-                    "field_references": len(parsed.model.field_refs),
-                    "strings": len(parsed.model.strings),
-                    "warnings": list(parsed.warnings),
-                    "limits": asdict(limits),
-                },
-                "findings": [asdict(item) for item in selected_findings],
-            }
-        )
+        findings = member_report["findings"]
+        if remaining_findings <= 0 and findings:
+            member_report["findings"] = []
+            truncated_any = True
+        else:
+            if len(findings) > remaining_findings:
+                member_report["findings"] = findings[:remaining_findings]
+                truncated_any = True
+            remaining_findings = max(
+                0, remaining_findings - len(member_report["findings"])
+            )
+        truncated_any |= bool(member_report["coverage"]["findings_truncated"])
+        members.append(member_report)
+        observations_by_member[digest] = obs
 
-    partial = truncated_findings or any(
-        member["status"] == "partial" for member in members
-    )
-    payload = json.dumps(
-        {
-            "schema_version": 1,
-            "config_sha256": job.config_sha256,
-            "artifact_sha256": job.member_sha256[0]
-            if len(job.member_sha256) == 1
-            else None,
-            "parser": {"name": "Androguard", "version": "4.1.4"},
-            "knowledge": {"version": pack.version, "sha256": pack.canonical_sha256},
-            "status": "partial" if partial else "completed",
-            "coverage": {
-                "finding_limit": _MAX_FINDINGS,
-                "findings_truncated": truncated_findings,
-            },
-            "members": members,
+    partial = truncated_any or any(m["status"] == "partial" for m in members)
+    document: dict[str, Any] = {
+        "schema_version": 2,
+        "config_sha256": job.config_sha256,
+        "artifact_sha256": (
+            job.member_sha256[0] if len(job.member_sha256) == 1 else None
+        ),
+        "extractor": {"name": EXTRACTOR_NAME, "version": EXTRACTOR_VERSION},
+        "knowledge": {"version": pack.version, "sha256": pack.canonical_sha256},
+        "status": "partial" if partial else "completed",
+        "coverage": {
+            "finding_limit": _MAX_FINDINGS,
+            "findings_truncated": truncated_any,
         },
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
+        "members": members,
+        "observations": observations_by_member,
+    }
+    output_cap = min(job.limits.output_bytes, MAX_OUTPUT_BYTES)
+    payload_cap = max(1024, output_cap // 2)
+    payload = json.dumps(
+        document, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
-    if len(payload) > MAX_OUTPUT_BYTES // 2:
+    if len(payload) > payload_cap:
+        # Drop optional reusable observations first before failing the entire report.
+        document["observations"] = {}
+        document["coverage"]["observations_dropped"] = True
+        payload = json.dumps(
+            document, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+    if len(payload) > payload_cap:
         raise ValueError("analysis document exceeds its result budget")
-    return _archive(job, "partial" if partial else "completed", payload)
+    return _archive(
+        job, "partial" if partial else "completed", payload, output_cap=output_cap
+    )
+
+
+def _apply_process_rlimits() -> None:
+    """Apply optional CPU/FD/file-size ceilings passed by the process sandbox."""
+    if resource is None:
+        return
+    for env_key, kind, default in (
+        ("APPPRISM_RLIMIT_CPU", resource.RLIMIT_CPU, None),
+        ("APPPRISM_RLIMIT_NOFILE", resource.RLIMIT_NOFILE, 256),
+        ("APPPRISM_RLIMIT_FSIZE", resource.RLIMIT_FSIZE, None),
+    ):
+        raw = os.environ.get(env_key)
+        limit: int | None
+        if raw is None:
+            limit = default
+        else:
+            try:
+                parsed = int(raw)
+                limit = parsed if parsed > 0 else default
+            except ValueError:
+                limit = default
+        if limit is None:
+            continue
+        try:
+            _soft, hard = resource.getrlimit(kind)
+            capped = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
+            resource.setrlimit(kind, (capped, capped))
+        except (ValueError, OSError):
+            sys.stderr.write(f"warning: unable to apply {env_key}\n")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args != ["--protocol=1"]:
         return 2
+    _apply_process_rlimits()
+    job_path = Path("/input/job.json")
+    input_dir = Path("/input")
+    # Process-sandbox backend passes the isolated staging dir via env var.
+    override = os.environ.get("APPPRISM_INPUT_DIR")
+    if override:
+        input_dir = Path(override)
+        job_path = input_dir / "job.json"
     try:
-        result = analyze(Path("/input/job.json"), Path("/input"))
-    except Exception:  # noqa: BLE001 - parser failures are returned as bounded stage failures
-        result = b""
+        result = analyze(job_path, input_dir)
+    except Exception as exc:  # noqa: BLE001 - emit structured failure envelope
+        try:
+            job = JobManifest.from_json(job_path.read_bytes())
+            sys.stdout.buffer.write(_archive(job, "failed", None))
+            sys.stdout.buffer.flush()
+        except Exception as archive_exc:  # noqa: BLE001
+            sys.stderr.write(
+                f"failed to emit failure archive: {type(archive_exc).__name__}\n"
+            )
+        sys.stderr.write(f"{type(exc).__name__}: {str(exc)[:240]}\n")
+        sys.stderr.flush()
         return 1
     sys.stdout.buffer.write(result)
     sys.stdout.buffer.flush()

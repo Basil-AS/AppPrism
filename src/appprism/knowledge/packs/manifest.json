@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "id": "appprism.core",
+  "version": "2.0.0",
+  "evidence_ceiling": "E1",
+  "rule_files": [
+    "rules_vpn_network.json",
+    "rules_identifiers.json",
+    "rules_location_sensors.json",
+    "rules_sdks_trackers.json",
+    "rules_anti_analysis.json",
+    "rules_dynamic_reflection.json",
+    "rules_manifest_security.json"
+  ]
+}
