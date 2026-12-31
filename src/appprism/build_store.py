@@ -4,12 +4,11 @@ import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from contextlib import closing
 from dataclasses import asdict, replace
 from pathlib import Path
 
 from appprism.builds import BuildCandidate, resolve_candidates
-from appprism.db import initialize, query, transaction
+from appprism.db import initialize, query, read_snapshot, transaction
 from appprism.models import (
     BUILD_RESOLUTION_VERSION,
     APKMember,
@@ -235,9 +234,7 @@ class BuildStore:
                 identities.add((member.package_name, str(member.long_version_code)))
 
         requested = dict(manifest_observation_ids or {})
-        with closing(sqlite3.connect(self.database_path, timeout=30)) as connection:
-            connection.row_factory = sqlite3.Row
-            connection.execute("BEGIN")
+        with read_snapshot(self.database_path) as connection:
             hashes = set(pending)
             for identity in sorted(identities):
                 hashes.update(
@@ -319,30 +316,41 @@ class BuildStore:
         return snapshot
 
     def get_candidate(self, resolution_id: str) -> BuildCandidate | None:
-        rows = query(
-            self.database_path,
-            "SELECT snapshot_id, version, selection FROM build_resolutions WHERE id = ?",
-            (resolution_id,),
-        )
-        if not rows:
-            return None
-        row = rows[0]
-        if row["version"] != BUILD_RESOLUTION_VERSION:
-            raise ValueError("unsupported build resolution version")
-        snapshot = self.get_snapshot(row["snapshot_id"])
-        if snapshot is None:
-            raise ValueError("build resolution references a missing snapshot")
+        with read_snapshot(self.database_path) as connection:
+            rows = connection.execute(
+                "SELECT snapshot_id, version, selection FROM build_resolutions WHERE id = ?",
+                (resolution_id,),
+            ).fetchall()
+            if not rows:
+                return None
+            row = rows[0]
+            if row["version"] != BUILD_RESOLUTION_VERSION:
+                raise ValueError("unsupported build resolution version")
+            snap_rows = connection.execute(
+                """SELECT snapshot.manifest_version, member.member_sha256
+                   FROM build_snapshots AS snapshot
+                   LEFT JOIN build_snapshot_members AS member ON member.snapshot_id = snapshot.id
+                   WHERE snapshot.id = ? ORDER BY member.member_sha256""",
+                (row["snapshot_id"],),
+            ).fetchall()
+            if not snap_rows:
+                raise ValueError("build resolution references a missing snapshot")
+            snapshot = BuildSnapshot(
+                tuple(item["member_sha256"] for item in snap_rows),
+                snap_rows[0]["manifest_version"],
+            )
+            if snapshot.id != row["snapshot_id"]:
+                raise ValueError("build snapshot failed its identity check")
+            members = connection.execute(
+                _RESOLVED_MEMBERS
+                + " WHERE selected.resolution_id = ? ORDER BY selected.member_sha256",
+                (resolution_id,),
+            ).fetchall()
 
         selection = json.loads(row["selection"])
         context_data = selection["context"]
         if context_data["profile"] is not None:
             context_data["profile"] = DeviceProfile(**context_data["profile"])
-        members = query(
-            self.database_path,
-            _RESOLVED_MEMBERS
-            + " WHERE selected.resolution_id = ? ORDER BY selected.member_sha256",
-            (resolution_id,),
-        )
         candidate = BuildCandidate(
             tuple(map(_read_member, members)),
             context=ResolutionContext(**context_data),
@@ -363,6 +371,45 @@ class BuildStore:
         ):
             raise ValueError("build resolution failed its identity check")
         return candidate
+
+    def list_builds(self, limit: int = 100) -> list[dict]:
+        """Return persisted build resolutions ordered deterministically."""
+        safe_limit = max(1, min(int(limit), 500))
+        with read_snapshot(self.database_path) as connection:
+            rows = connection.execute(
+                """SELECT r.id, r.snapshot_id, r.version, r.selection,
+                          COUNT(m.member_sha256) AS member_count,
+                          MIN(man.package_name) AS package_name,
+                          MIN(man.long_version_code) AS long_version_code
+                   FROM build_resolutions AS r
+                   LEFT JOIN build_resolution_members AS m ON m.resolution_id = r.id
+                   LEFT JOIN apk_manifest_observations AS man
+                     ON man.id = m.manifest_observation_id
+                   GROUP BY r.id
+                   ORDER BY r.rowid DESC
+                   LIMIT ?""",
+                (safe_limit,),
+            ).fetchall()
+        items: list[dict] = []
+        for row in rows:
+            selection = json.loads(row["selection"])
+            items.append(
+                {
+                    "id": row["id"],
+                    "snapshot_id": row["snapshot_id"],
+                    "version": row["version"],
+                    "member_count": int(row["member_count"] or 0),
+                    "package_name": row["package_name"],
+                    "long_version_code": row["long_version_code"],
+                    "variant_id": selection.get("variant_id"),
+                    "toc_sha256": selection.get("toc_sha256"),
+                    "conflicts": list(selection.get("conflicts", ())),
+                    "signature_conflicts": list(
+                        selection.get("signature_conflicts", ())
+                    ),
+                }
+            )
+        return items
 
 
 def _select_archived_observation(

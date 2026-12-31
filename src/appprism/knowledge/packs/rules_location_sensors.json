@@ -1,0 +1,480 @@
+[
+  {
+    "id": "loc.fused.get_last_location",
+    "category_id": "location_sensors",
+    "claim": "Reads last known location via Google FusedLocationProviderClient",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.location.FusedLocationProviderClient#getLastLocation()"
+    }
+  },
+  {
+    "id": "loc.fused.get_current_location",
+    "category_id": "location_sensors",
+    "claim": "Requests current location via FusedLocationProviderClient",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.location.FusedLocationProviderClient#getCurrentLocation(int,com.google.android.gms.tasks.CancellationToken)"
+    }
+  },
+  {
+    "id": "loc.fused.request_updates",
+    "category_id": "location_sensors",
+    "claim": "Subscribes to location updates via FusedLocationProviderClient",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.location.FusedLocationProviderClient#requestLocationUpdates(com.google.android.gms.location.LocationRequest,com.google.android.gms.location.LocationCallback,android.os.Looper)"
+    }
+  },
+  {
+    "id": "loc.manager.get_last_known",
+    "category_id": "location_sensors",
+    "claim": "Reads LocationManager.getLastKnownLocation()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.location.LocationManager#getLastKnownLocation(java.lang.String)"
+    }
+  },
+  {
+    "id": "loc.manager.get_current",
+    "category_id": "location_sensors",
+    "claim": "Requests current location via LocationManager.getCurrentLocation()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 30,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.location.LocationManager#getCurrentLocation(java.lang.String,android.os.CancellationSignal,java.util.concurrent.Executor,java.util.function.Consumer)"
+    }
+  },
+  {
+    "id": "loc.manager.request_updates_listener",
+    "category_id": "location_sensors",
+    "claim": "Subscribes to LocationManager updates (LocationListener)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.location.LocationListener)"
+    }
+  },
+  {
+    "id": "loc.manager.request_updates_looper",
+    "category_id": "location_sensors",
+    "claim": "Subscribes to LocationManager updates (LocationListener, Looper)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.location.LocationListener,android.os.Looper)"
+    }
+  },
+  {
+    "id": "loc.manager.request_updates_pending_intent",
+    "category_id": "location_sensors",
+    "claim": "Subscribes to LocationManager updates (PendingIntent)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.location.LocationManager#requestLocationUpdates(java.lang.String,long,float,android.app.PendingIntent)"
+    }
+  },
+  {
+    "id": "loc.wifi.get_scan_results",
+    "category_id": "location_sensors",
+    "claim": "Reads nearby Wi-Fi scan results (indoor location / fingerprinting)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location",
+      "wifi_bluetooth"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.net.wifi.WifiManager#getScanResults()"
+    }
+  },
+  {
+    "id": "sensor.manager.get_default",
+    "category_id": "location_sensors",
+    "claim": "Accesses hardware sensors via SensorManager.getDefaultSensor()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.hardware.SensorManager#getDefaultSensor(int)"
+    }
+  },
+  {
+    "id": "sensor.manager.register_listener",
+    "category_id": "location_sensors",
+    "claim": "Registers listener for device motion/environment sensors",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "hardware_info"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.hardware.SensorManager#registerListener(android.hardware.SensorEventListener,android.hardware.Sensor,int)"
+    }
+  },
+  {
+    "id": "media.audio_record.start",
+    "category_id": "location_sensors",
+    "claim": "Starts microphone capture via AudioRecord.startRecording()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "audio"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.media.AudioRecord#startRecording()"
+    }
+  },
+  {
+    "id": "media.recorder.start",
+    "category_id": "location_sensors",
+    "claim": "Starts audio/video recording via MediaRecorder.start()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "audio",
+      "camera"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.media.MediaRecorder#start()"
+    }
+  },
+  {
+    "id": "media.camera2.open_camera",
+    "category_id": "location_sensors",
+    "claim": "Opens camera device via CameraManager.openCamera()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "camera"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.hardware.camera2.CameraManager#openCamera(java.lang.String,android.hardware.camera2.CameraDevice.StateCallback,android.os.Handler)"
+    }
+  },
+  {
+    "id": "media.projection.get_projection",
+    "category_id": "location_sensors",
+    "claim": "Requests screen capture via MediaProjectionManager",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "camera"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.media.projection.MediaProjectionManager#getMediaProjection(int,android.content.Intent)"
+    }
+  },
+  {
+    "id": "data.clipboard.get_primary_clip",
+    "category_id": "personal_data",
+    "claim": "Reads clipboard contents via ClipboardManager.getPrimaryClip()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "clipboard"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.content.ClipboardManager#getPrimaryClip()"
+    }
+  },
+  {
+    "id": "data.contacts.uri",
+    "category_id": "personal_data",
+    "claim": "References ContactsContract.Contacts.CONTENT_URI",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "contacts"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.ContactsContract.Contacts#CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.contacts.phone_uri",
+    "category_id": "personal_data",
+    "claim": "References ContactsContract.CommonDataKinds.Phone.CONTENT_URI",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "contacts"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.ContactsContract.CommonDataKinds.Phone#CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.sms.uri",
+    "category_id": "personal_data",
+    "claim": "References Telephony.Sms.CONTENT_URI",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "sms"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.Telephony.Sms#CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.call_log.uri",
+    "category_id": "personal_data",
+    "claim": "References CallLog.Calls.CONTENT_URI",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "call_log"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.CallLog.Calls#CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.calendar.events_uri",
+    "category_id": "personal_data",
+    "claim": "References CalendarContract.Events.CONTENT_URI",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "calendar"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.CalendarContract.Events#CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.mediastore.images_uri",
+    "category_id": "personal_data",
+    "claim": "References MediaStore images collection",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "files_media"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "field_exact",
+      "pattern": "android.provider.MediaStore.Images.Media#EXTERNAL_CONTENT_URI"
+    }
+  },
+  {
+    "id": "data.accessibility.get_root",
+    "category_id": "personal_data",
+    "claim": "Reads active window hierarchy via AccessibilityService.getRootInActiveWindow()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "accessibility"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.accessibilityservice.AccessibilityService#getRootInActiveWindow()"
+    }
+  },
+  {
+    "id": "data.usage_stats.query",
+    "category_id": "personal_data",
+    "claim": "Reads app usage history via UsageStatsManager.queryUsageStats()",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "usage_telemetry",
+      "installed_apps"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": 21,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.app.usage.UsageStatsManager#queryUsageStats(int,long,long)"
+    }
+  },
+  {
+    "id": "data.accounts.get_accounts",
+    "category_id": "personal_data",
+    "claim": "Enumerates configured user accounts via AccountManager.getAccounts()",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "device_id"
+    ],
+    "source_ids": [
+      "aosp-api"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "android.accounts.AccountManager#getAccounts()"
+    }
+  }
+]

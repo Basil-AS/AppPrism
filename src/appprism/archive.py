@@ -17,7 +17,7 @@ MAX_MEMBER_BYTES = 1024**3
 MAX_EXPANDED_BYTES = 2 * 1024**3
 MAX_ARCHIVE_MEMBERS = 20_000
 MAX_CENTRAL_DIRECTORY_BYTES = 16 * 1024**2
-MAX_MEMBER_COMPRESSION_RATIO = 1000
+MAX_MEMBER_COMPRESSION_RATIO = 200
 ZIP_END = b"PK\x05\x06"
 ZIP64_LOCATOR = b"PK\x06\x07"
 ZIP64_END = b"PK\x06\x06"
@@ -25,8 +25,6 @@ MAX_EOCD_SEARCH = 22 + 65535
 SUPPORTED_COMPRESSION = {
     zipfile.ZIP_STORED,
     zipfile.ZIP_DEFLATED,
-    zipfile.ZIP_BZIP2,
-    zipfile.ZIP_LZMA,
 }
 
 
@@ -132,9 +130,13 @@ def _validate_infos(infos: list[ZipInfo]) -> None:
         seen.add(key)
 
         file_type = stat.S_IFMT(info.external_attr >> 16)
-        if info.create_system == 3 and file_type == stat.S_IFLNK:
+        if info.create_system in (3, 19) and file_type == stat.S_IFLNK:
             raise ArtifactImportError("symbolic link members are unsupported")
-        if info.create_system == 3 and file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+        if info.create_system in (3, 19) and file_type not in (
+            0,
+            stat.S_IFREG,
+            stat.S_IFDIR,
+        ):
             raise ArtifactImportError("special file members are unsupported")
         if info.flag_bits & 0x1:
             raise ArtifactImportError("encrypted ZIP members are unsupported")
@@ -149,6 +151,17 @@ def _validate_infos(infos: list[ZipInfo]) -> None:
                 "archive member exceeds the configured byte limit"
             )
         if not info.is_dir():
+            if info.compress_size == 0 and info.file_size:
+                raise ArtifactImportError(
+                    "archive member has an invalid compression size"
+                )
+            if (
+                info.compress_size
+                and info.file_size / info.compress_size > MAX_MEMBER_COMPRESSION_RATIO
+            ):
+                raise ArtifactImportError(
+                    "archive member exceeds the compression ratio limit"
+                )
             declared_total += info.file_size
             if declared_total > MAX_EXPANDED_BYTES:
                 raise ArtifactImportError(

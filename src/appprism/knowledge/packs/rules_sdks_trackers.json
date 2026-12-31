@@ -1,0 +1,1629 @@
+[
+  {
+    "id": "sdk.firebase.analytics",
+    "category_id": "analytics",
+    "claim": "Contains Google Firebase Analytics SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.firebase.analytics."
+    }
+  },
+  {
+    "id": "sdk.firebase.crashlytics",
+    "category_id": "telemetry",
+    "claim": "Contains Firebase Crashlytics SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.firebase.crashlytics."
+    }
+  },
+  {
+    "id": "sdk.firebase.perf",
+    "category_id": "telemetry",
+    "claim": "Contains Firebase Performance Monitoring SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.firebase.perf."
+    }
+  },
+  {
+    "id": "sdk.firebase.messaging",
+    "category_id": "analytics",
+    "claim": "Contains Firebase Cloud Messaging SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.firebase.messaging."
+    }
+  },
+  {
+    "id": "sdk.google_mobile_ads",
+    "category_id": "ads",
+    "claim": "Contains Google Mobile Ads (AdMob) SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.google.android.gms.ads."
+    }
+  },
+  {
+    "id": "sdk.appmetrica.v6",
+    "category_id": "analytics",
+    "claim": "Contains Yandex AppMetrica SDK (v6+)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry",
+      "device_id"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "io.appmetrica.analytics."
+    }
+  },
+  {
+    "id": "sdk.appmetrica.v5",
+    "category_id": "analytics",
+    "claim": "Contains Yandex AppMetrica SDK (legacy com.yandex.metrica)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry",
+      "device_id"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.yandex.metrica."
+    }
+  },
+  {
+    "id": "sdk.yandex_mobile_ads",
+    "category_id": "ads",
+    "claim": "Contains Yandex Mobile Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.yandex.mobile.ads."
+    }
+  },
+  {
+    "id": "sdk.mytracker",
+    "category_id": "trackers",
+    "claim": "Contains VK MyTracker SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry",
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.my.tracker."
+    }
+  },
+  {
+    "id": "sdk.vk_id",
+    "category_id": "analytics",
+    "claim": "Contains VK ID / VK SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "public-sdk-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.vk.sdk."
+    }
+  },
+  {
+    "id": "sdk.rustore",
+    "category_id": "analytics",
+    "claim": "Contains RuStore SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "public-sdk-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "ru.rustore.sdk."
+    }
+  },
+  {
+    "id": "sdk.adjust",
+    "category_id": "trackers",
+    "claim": "Contains Adjust attribution SDK (v4/v5)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "adjust-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.adjust.sdk."
+    }
+  },
+  {
+    "id": "sdk.appsflyer",
+    "category_id": "trackers",
+    "claim": "Contains AppsFlyer attribution SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.appsflyer."
+    }
+  },
+  {
+    "id": "sdk.facebook",
+    "category_id": "trackers",
+    "claim": "Contains Meta / Facebook SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.facebook."
+    }
+  },
+  {
+    "id": "sdk.branch",
+    "category_id": "trackers",
+    "claim": "Contains Branch Metrics deep-link & attribution SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "io.branch."
+    }
+  },
+  {
+    "id": "sdk.amplitude",
+    "category_id": "analytics",
+    "claim": "Contains Amplitude Analytics SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.amplitude."
+    }
+  },
+  {
+    "id": "sdk.mixpanel",
+    "category_id": "analytics",
+    "claim": "Contains Mixpanel Analytics SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.mixpanel."
+    }
+  },
+  {
+    "id": "sdk.sentry",
+    "category_id": "telemetry",
+    "claim": "Contains Sentry error/performance telemetry SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "sentry-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "io.sentry."
+    }
+  },
+  {
+    "id": "sdk.segment.legacy",
+    "category_id": "analytics",
+    "claim": "Contains Segment Analytics Android SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "segment-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.segment.analytics."
+    }
+  },
+  {
+    "id": "sdk.onesignal",
+    "category_id": "trackers",
+    "claim": "Contains OneSignal push/engagement SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.onesignal."
+    }
+  },
+  {
+    "id": "sdk.braze",
+    "category_id": "trackers",
+    "claim": "Contains Braze (Appboy) marketing SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.braze."
+    }
+  },
+  {
+    "id": "sdk.unity_ads",
+    "category_id": "ads",
+    "claim": "Contains Unity Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.unity3d.ads."
+    }
+  },
+  {
+    "id": "sdk.applovin",
+    "category_id": "ads",
+    "claim": "Contains AppLovin / MAX Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.applovin."
+    }
+  },
+  {
+    "id": "sdk.ironsource",
+    "category_id": "ads",
+    "claim": "Contains IronSource / LevelPlay Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.ironsource."
+    }
+  },
+  {
+    "id": "sdk.pangle",
+    "category_id": "ads",
+    "claim": "Contains Pangle (ByteDance) Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.bytedance.sdk."
+    }
+  },
+  {
+    "id": "sdk.huawei_hms_analytics",
+    "category_id": "analytics",
+    "claim": "Contains Huawei HMS Analytics / Core SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "public-sdk-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.huawei.hms.analytics."
+    }
+  },
+  {
+    "id": "sdk.datadog",
+    "category_id": "telemetry",
+    "claim": "Contains Datadog RUM / Logs SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.datadog.android."
+    }
+  },
+  {
+    "id": "sdk.bugsnag",
+    "category_id": "telemetry",
+    "claim": "Contains Bugsnag crash reporting SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.bugsnag.android."
+    }
+  },
+  {
+    "id": "sdk.flurry",
+    "category_id": "analytics",
+    "claim": "Contains Flurry Analytics SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.flurry.android."
+    }
+  },
+  {
+    "id": "sdk.appcenter",
+    "category_id": "telemetry",
+    "claim": "Contains Microsoft AppCenter SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics",
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.microsoft.appcenter."
+    }
+  },
+  {
+    "id": "sdk.kochava",
+    "category_id": "trackers",
+    "claim": "Contains Kochava attribution SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.kochava."
+    }
+  },
+  {
+    "id": "sdk.singular",
+    "category_id": "trackers",
+    "claim": "Contains Singular attribution SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.singular.sdk."
+    }
+  },
+  {
+    "id": "sdk.clevertap",
+    "category_id": "trackers",
+    "claim": "Contains CleverTap engagement SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.clevertap.android."
+    }
+  },
+  {
+    "id": "sdk.moengage",
+    "category_id": "trackers",
+    "claim": "Contains MoEngage engagement SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_prefix",
+      "pattern": "com.moengage."
+    }
+  },
+  {
+    "id": "sdk.google_mobile_ads.ad_view",
+    "category_id": "ads",
+    "claim": "References Google Mobile Ads AdView class",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_exact",
+      "pattern": "com.google.android.gms.ads.AdView"
+    }
+  },
+  {
+    "id": "sdk.appmetrica.class_present",
+    "category_id": "analytics",
+    "claim": "References AppMetrica v6 entry class",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "class_exact",
+      "pattern": "io.appmetrica.analytics.AppMetrica"
+    }
+  },
+  {
+    "id": "sdk.firebase.log_event",
+    "category_id": "analytics",
+    "claim": "Logs event via FirebaseAnalytics.logEvent",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.firebase.analytics.FirebaseAnalytics#logEvent(java.lang.String,android.os.Bundle)"
+    }
+  },
+  {
+    "id": "sdk.firebase.set_user_id",
+    "category_id": "analytics",
+    "claim": "Sets user ID via FirebaseAnalytics.setUserId",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.firebase.analytics.FirebaseAnalytics#setUserId(java.lang.String)"
+    }
+  },
+  {
+    "id": "sdk.firebase.set_user_property",
+    "category_id": "analytics",
+    "claim": "Sets user property via FirebaseAnalytics.setUserProperty",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "firebase-docs"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.firebase.analytics.FirebaseAnalytics#setUserProperty(java.lang.String,java.lang.String)"
+    }
+  },
+  {
+    "id": "sdk.ads.initialize_1arg",
+    "category_id": "ads",
+    "claim": "Initializes Google Mobile Ads SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.ads.MobileAds#initialize(android.content.Context)"
+    }
+  },
+  {
+    "id": "sdk.ads.initialize_2arg",
+    "category_id": "ads",
+    "claim": "Initializes Google Mobile Ads SDK with callback",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "google-play-services"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.google.android.gms.ads.MobileAds#initialize(android.content.Context,com.google.android.gms.ads.initialization.OnInitializationCompleteListener)"
+    }
+  },
+  {
+    "id": "sdk.appmetrica.activate",
+    "category_id": "analytics",
+    "claim": "Activates AppMetrica v6 SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "io.appmetrica.analytics.AppMetrica#activate(android.content.Context,io.appmetrica.analytics.AppMetricaConfig)"
+    }
+  },
+  {
+    "id": "sdk.appmetrica.report_event",
+    "category_id": "analytics",
+    "claim": "Reports event via AppMetrica v6",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "io.appmetrica.analytics.AppMetrica#reportEvent(java.lang.String,java.lang.String)"
+    }
+  },
+  {
+    "id": "sdk.appmetrica.location_tracking_on",
+    "category_id": "location_sensors",
+    "claim": "Explicitly enables AppMetrica location tracking (true)",
+    "evidence_tier": "E1",
+    "confidence": "high",
+    "data_categories": [
+      "location"
+    ],
+    "source_ids": [
+      "appmetrica-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_call_arg",
+      "pattern": "io.appmetrica.analytics.AppMetrica#setLocationTracking(boolean)",
+      "arg_index": 0,
+      "equals": 1
+    }
+  },
+  {
+    "id": "sdk.adjust.init_v5",
+    "category_id": "trackers",
+    "claim": "Initializes Adjust v5 SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "adjust-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.adjust.sdk.Adjust#initSdk(com.adjust.sdk.AdjustConfig)"
+    }
+  },
+  {
+    "id": "sdk.adjust.on_create_v4",
+    "category_id": "trackers",
+    "claim": "Initializes Adjust v4 SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "adjust-sdk"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.adjust.sdk.Adjust#onCreate(com.adjust.sdk.AdjustConfig)"
+    }
+  },
+  {
+    "id": "sdk.sentry.init_1arg",
+    "category_id": "telemetry",
+    "claim": "Initializes Sentry Android SDK",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "sentry-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "io.sentry.android.core.SentryAndroid#init(android.content.Context)"
+    }
+  },
+  {
+    "id": "sdk.sentry.init_2arg",
+    "category_id": "telemetry",
+    "claim": "Initializes Sentry Android SDK with configuration",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "sentry-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "io.sentry.android.core.SentryAndroid#init(android.content.Context,io.sentry.Sentry.OptionsConfiguration)"
+    }
+  },
+  {
+    "id": "sdk.segment.track",
+    "category_id": "analytics",
+    "claim": "Calls Segment Analytics.track(String)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "segment-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.segment.analytics.Analytics#track(java.lang.String)"
+    }
+  },
+  {
+    "id": "sdk.segment.track_props",
+    "category_id": "analytics",
+    "claim": "Calls Segment Analytics.track(String, Properties)",
+    "evidence_tier": "E1",
+    "confidence": "medium",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "segment-android"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "method_exact",
+      "pattern": "com.segment.analytics.Analytics#track(java.lang.String,com.segment.analytics.Properties)"
+    }
+  },
+  {
+    "id": "domain.adjust_app",
+    "category_id": "trackers",
+    "claim": "Contains Adjust endpoint domain (app.adjust.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "app.adjust.com"
+    }
+  },
+  {
+    "id": "domain.adjust_io",
+    "category_id": "trackers",
+    "claim": "Contains Adjust endpoint domain (app.adjust.io)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "app.adjust.io"
+    }
+  },
+  {
+    "id": "domain.appsflyer",
+    "category_id": "trackers",
+    "claim": "Contains AppsFlyer endpoint domain (appsflyer.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "appsflyer.com"
+    }
+  },
+  {
+    "id": "domain.appsflyersdk",
+    "category_id": "trackers",
+    "claim": "Contains AppsFlyer endpoint domain (appsflyersdk.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "appsflyersdk.com"
+    }
+  },
+  {
+    "id": "domain.appmetrica_report",
+    "category_id": "analytics",
+    "claim": "Contains Yandex AppMetrica endpoint domain (startup.mobile.yandex.net)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "startup.mobile.yandex.net"
+    }
+  },
+  {
+    "id": "domain.appmetrica_io",
+    "category_id": "analytics",
+    "claim": "Contains Yandex AppMetrica endpoint domain (api.appmetrica.yandex.net)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api.appmetrica.yandex.net"
+    }
+  },
+  {
+    "id": "domain.yandex_metrica",
+    "category_id": "analytics",
+    "claim": "Contains Yandex Metrica endpoint domain (mc.yandex.ru)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "mc.yandex.ru"
+    }
+  },
+  {
+    "id": "domain.yandex_ads",
+    "category_id": "ads",
+    "claim": "Contains Yandex Ads endpoint domain (ads.adfox.ru)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "ads.adfox.ru"
+    }
+  },
+  {
+    "id": "domain.mytracker",
+    "category_id": "trackers",
+    "claim": "Contains VK MyTracker endpoint domain (tracker-api.vk-analytics.ru)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "tracker-api.vk-analytics.ru"
+    }
+  },
+  {
+    "id": "domain.google_analytics",
+    "category_id": "analytics",
+    "claim": "Contains Google Analytics endpoint domain (google-analytics.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "google-analytics.com"
+    }
+  },
+  {
+    "id": "domain.firebase_analytics",
+    "category_id": "analytics",
+    "claim": "Contains Firebase Measurement endpoint domain (app-measurement.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "app-measurement.com"
+    }
+  },
+  {
+    "id": "domain.firebase_crashlytics",
+    "category_id": "telemetry",
+    "claim": "Contains Firebase Crashlytics endpoint domain (firebase-settings.crashlytics.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "firebase-settings.crashlytics.com"
+    }
+  },
+  {
+    "id": "domain.doubleclick",
+    "category_id": "ads",
+    "claim": "Contains Google DoubleClick endpoint domain (doubleclick.net)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "doubleclick.net"
+    }
+  },
+  {
+    "id": "domain.googlesyndication",
+    "category_id": "ads",
+    "claim": "Contains Google Ads endpoint domain (googlesyndication.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "googlesyndication.com"
+    }
+  },
+  {
+    "id": "domain.facebook_graph",
+    "category_id": "trackers",
+    "claim": "Contains Meta Graph API endpoint domain (graph.facebook.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "graph.facebook.com"
+    }
+  },
+  {
+    "id": "domain.branch_io",
+    "category_id": "trackers",
+    "claim": "Contains Branch endpoint domain (api2.branch.io)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api2.branch.io"
+    }
+  },
+  {
+    "id": "domain.amplitude",
+    "category_id": "analytics",
+    "claim": "Contains Amplitude endpoint domain (api2.amplitude.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api2.amplitude.com"
+    }
+  },
+  {
+    "id": "domain.mixpanel",
+    "category_id": "analytics",
+    "claim": "Contains Mixpanel endpoint domain (api.mixpanel.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api.mixpanel.com"
+    }
+  },
+  {
+    "id": "domain.sentry_io",
+    "category_id": "telemetry",
+    "claim": "Contains Sentry endpoint domain (ingest.sentry.io)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "ingest.sentry.io"
+    }
+  },
+  {
+    "id": "domain.segment_io",
+    "category_id": "analytics",
+    "claim": "Contains Segment endpoint domain (api.segment.io)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api.segment.io"
+    }
+  },
+  {
+    "id": "domain.onesignal",
+    "category_id": "trackers",
+    "claim": "Contains OneSignal endpoint domain (api.onesignal.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "app_install_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "api.onesignal.com"
+    }
+  },
+  {
+    "id": "domain.braze",
+    "category_id": "trackers",
+    "claim": "Contains Braze endpoint domain (sdk.iad-01.braze.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "sdk.iad-01.braze.com"
+    }
+  },
+  {
+    "id": "domain.applovin",
+    "category_id": "ads",
+    "claim": "Contains AppLovin endpoint domain (applovin.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "applovin.com"
+    }
+  },
+  {
+    "id": "domain.unity_ads",
+    "category_id": "ads",
+    "claim": "Contains Unity Ads endpoint domain (unityads.unity3d.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "unityads.unity3d.com"
+    }
+  },
+  {
+    "id": "domain.ironsource",
+    "category_id": "ads",
+    "claim": "Contains IronSource endpoint domain (ironsrc.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "ironsrc.com"
+    }
+  },
+  {
+    "id": "domain.datadog",
+    "category_id": "telemetry",
+    "claim": "Contains Datadog endpoint domain (browser-intake-datadoghq.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "browser-intake-datadoghq.com"
+    }
+  },
+  {
+    "id": "domain.bugsnag",
+    "category_id": "telemetry",
+    "claim": "Contains Bugsnag endpoint domain (notify.bugsnag.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "notify.bugsnag.com"
+    }
+  },
+  {
+    "id": "domain.flurry",
+    "category_id": "analytics",
+    "claim": "Contains Flurry endpoint domain (data.flurry.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "data.flurry.com"
+    }
+  },
+  {
+    "id": "domain.appcenter",
+    "category_id": "telemetry",
+    "claim": "Contains Microsoft AppCenter endpoint domain (in.appcenter.ms)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "diagnostics"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "in.appcenter.ms"
+    }
+  },
+  {
+    "id": "domain.kochava",
+    "category_id": "trackers",
+    "claim": "Contains Kochava endpoint domain (control.kochava.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "control.kochava.com"
+    }
+  },
+  {
+    "id": "domain.singular",
+    "category_id": "trackers",
+    "claim": "Contains Singular endpoint domain (sdk-api-v1.singular.net)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "sdk-api-v1.singular.net"
+    }
+  },
+  {
+    "id": "domain.clevertap",
+    "category_id": "trackers",
+    "claim": "Contains CleverTap endpoint domain (wzrkt.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "wzrkt.com"
+    }
+  },
+  {
+    "id": "domain.moengage",
+    "category_id": "trackers",
+    "claim": "Contains MoEngage endpoint domain (moengage.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "moengage.com"
+    }
+  },
+  {
+    "id": "domain.huawei_hianalytics",
+    "category_id": "analytics",
+    "claim": "Contains Huawei HiAnalytics endpoint domain (metrics.data.hicloud.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "usage_telemetry"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "metrics.data.hicloud.com"
+    }
+  },
+  {
+    "id": "domain.criteo",
+    "category_id": "ads",
+    "claim": "Contains Criteo endpoint domain (criteo.com)",
+    "evidence_tier": "E0",
+    "confidence": "low",
+    "data_categories": [
+      "advertising_id"
+    ],
+    "source_ids": [
+      "exodus-trackers"
+    ],
+    "android_api_min": null,
+    "limitations": "Static reference only; does not prove runtime execution or network transmission.",
+    "match": {
+      "kind": "domain_subdomain",
+      "pattern": "criteo.com"
+    }
+  }
+]

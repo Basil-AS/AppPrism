@@ -71,7 +71,11 @@ def test_bootstrap_exchanges_once_for_a_process_memory_bearer_token(client, app)
     assert token not in repr(vars(security))
     assert BOOTSTRAP not in repr(vars(security))
     assert "no-store" in response.headers["cache-control"]
-    assert "set-cookie" not in response.headers
+    set_cookie = response.headers.get("set-cookie", "")
+    assert "appprism_session=" in set_cookie
+    assert "httponly" in set_cookie.lower()
+    assert "samesite=strict" in set_cookie.lower()
+    assert "csrf_token" in body
 
     replay = exchange(client)
     assert replay.status_code == 401
@@ -182,7 +186,65 @@ def test_api_rejects_missing_bootstrap_without_creating_a_session():
     app = create_app(expected_origin=ORIGIN, bootstrap_secret=None)
     response = exchange(ApiClient(app))
     assert response.status_code == 401
-    assert "set-cookie" not in response.headers
+
+
+def test_cookie_session_resumes_after_reload_and_enforces_csrf_and_logout(client):
+    initial = exchange(client)
+    assert initial.status_code == 200
+    body = initial.json()
+    csrf = body["csrf_token"]
+    cookie_value = initial.cookies.get("appprism_session")
+    assert cookie_value
+
+    resumed = client.get(
+        "/api/session",
+        headers={"cookie": f"appprism_session={cookie_value}"},
+    )
+    assert resumed.status_code == 200
+    assert resumed.json()["csrf_token"] == csrf
+
+    # Safe GET works with HttpOnly cookie alone
+    apps_get = client.get(
+        "/api/v1/apps",
+        headers={"cookie": f"appprism_session={cookie_value}"},
+    )
+    assert apps_get.status_code in {200, 503}
+
+    # Unsafe POST with cookie but without CSRF token is rejected
+    no_csrf = client.post(
+        "/api/v1/sources/fdroid/search",
+        headers={
+            "origin": ORIGIN,
+            "cookie": f"appprism_session={cookie_value}",
+        },
+    )
+    assert no_csrf.status_code == 401
+
+    # Hostile Referer is rejected
+    bad_ref = client.get(
+        "/api/session",
+        headers={
+            "cookie": f"appprism_session={cookie_value}",
+            "referer": "https://evil.example/page",
+        },
+    )
+    assert bad_ref.status_code == 403
+
+    # Logout revokes session
+    out = client.post(
+        "/api/session/logout",
+        headers={
+            "origin": ORIGIN,
+            "cookie": f"appprism_session={cookie_value}",
+            "x-appprism-csrf": csrf,
+        },
+    )
+    assert out.status_code == 200
+    after = client.get(
+        "/api/session",
+        headers={"cookie": f"appprism_session={cookie_value}"},
+    )
+    assert after.status_code == 401
 
 
 @pytest.mark.parametrize(

@@ -1,34 +1,32 @@
 import hashlib
 import io
 import json
-import os
+import shutil
 import subprocess
-import sys
 import tarfile
 import threading
-import time
-from contextlib import contextmanager
+import zipfile
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
-from appprism import worker_supervisor as worker
+from appprism import worker as worker_mod
+from appprism import worker_supervisor as supervisor
 from appprism.worker_manifest import JobManifest, ResourceLimits
-from appprism.worker_result import ResultError, validate_result
+from appprism.worker_result import MAX_OUTPUT_BYTES, ResultError, validate_result
 
 MEMBER = b"synthetic member only"
 FILE = b"synthetic result"
 
 
-def digest(data):
+def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 @pytest.fixture
-def job():
+def job() -> JobManifest:
     return JobManifest(
         uuid4(),
         (digest(MEMBER),),
@@ -40,7 +38,7 @@ def job():
     )
 
 
-def document(job):
+def document(job: JobManifest) -> dict:
     return {
         "schema_version": 1,
         "job": json.loads(job.to_json()),
@@ -49,7 +47,7 @@ def document(job):
     }
 
 
-def archive(report, members=(("segment", FILE, tarfile.REGTYPE),)):
+def archive(report: bytes, members=(("segment", FILE, tarfile.REGTYPE),)) -> bytes:
     target = io.BytesIO()
     with tarfile.open(fileobj=target, mode="w", format=tarfile.USTAR_FORMAT) as tar:
         for name, data, kind in [("result.json", report, tarfile.REGTYPE), *members]:
@@ -62,8 +60,17 @@ def archive(report, members=(("segment", FILE, tarfile.REGTYPE),)):
     return target.getvalue()
 
 
-def bundle(job, /, **changes):
+def bundle(job: JobManifest, /, **changes) -> bytes:
     return archive(json.dumps(document(job) | changes).encode())
+
+
+def make_minimal_apk(path: Path) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("assets/config.json", '{"endpoint":"https://app.adjust.com/event"}')
+    data = buf.getvalue()
+    path.write_bytes(data)
+    return data
 
 
 @pytest.mark.parametrize("status", ["completed", "partial"])
@@ -176,682 +183,312 @@ def test_rejects_malformed_result_as_a_unit(job, kind):
         validate_result(job, stream)
 
 
-def inputs(job):
-    return {job.member_sha256[0]: io.BytesIO(MEMBER)}
+def test_readiness_refuses_process_when_container_required(monkeypatch):
+    monkeypatch.setattr(supervisor, "_probe_container_cli", lambda *args: None)
+    monkeypatch.setattr(supervisor, "_probe_bwrap", lambda: None)
+    result = supervisor.worker_readiness(
+        preferred_backend="process", require_container=True
+    )
+    assert result.available is False
+    assert result.isolation_level == "none"
+
+    auto_required = supervisor.worker_readiness(
+        preferred_backend="auto", require_container=True
+    )
+    assert auto_required.available is False
 
 
-def test_default_has_no_approved_runtime_or_worker(job, monkeypatch):
-    def forbidden(*args):
-        pytest.fail("unavailable gate called CLI")
+def test_readiness_reports_missing_image_hint_and_capabilities(monkeypatch):
+    image_id = "sha256:" + "a" * 64
+    monkeypatch.setattr(
+        supervisor.shutil,
+        "which",
+        lambda name: "/usr/bin/docker" if name == "docker" else None,
+    )
 
-    monkeypatch.setattr(worker, "_command", forbidden)
-    assert worker.supervise(job, inputs(job)).status == "unavailable"
+    def fake_missing(argv, **kwargs):
+        if "info" in argv:
+            return (
+                0,
+                json.dumps(
+                    {
+                        "OSType": "linux",
+                        "MemoryLimit": True,
+                        "PidsLimit": False,
+                        "SecurityOptions": ["name=seccomp,profile=builtin"],
+                        "CgroupVersion": "2",
+                    }
+                ).encode(),
+                b"",
+            )
+        return 1, b"", b"No such image"
+
+    monkeypatch.setattr(supervisor, "_run_bounded", fake_missing)
+    missing = supervisor._probe_container_cli("docker", "appprism/worker:v2")
+    assert missing is not None
+    assert missing.available is False
+    assert "docker build -t appprism/worker:v2" in missing.reason
+    assert missing.capabilities == {
+        "memory_limit": True,
+        "pids_limit": False,
+        "seccomp": True,
+        "cgroup_version": "2",
+    }
+    assert any("PidsLimit" in warning for warning in missing.warnings)
+
+    def fake_ready(argv, **kwargs):
+        if "info" in argv:
+            return (
+                0,
+                json.dumps(
+                    {
+                        "OSType": "linux",
+                        "MemoryLimit": True,
+                        "PidsLimit": True,
+                        "SecurityOptions": ["name=seccomp,profile=builtin"],
+                        "CgroupVersion": "2",
+                    }
+                ).encode(),
+                b"",
+            )
+        return 0, (image_id + "\n").encode(), b""
+
+    monkeypatch.setattr(supervisor, "_run_bounded", fake_ready)
+    ready = supervisor._probe_container_cli("docker", "appprism/worker:v2")
+    assert ready is not None
+    assert ready.available is True
+    assert ready.isolation_level == "container"
+    assert ready.image_sha256 == "a" * 64
+    assert ready.warnings == ()
 
 
-@pytest.fixture
-def runtime(tmp_path, monkeypatch, job):
-    root = tmp_path / "jobs"
-    root.mkdir(mode=0o700)
-    backend = worker._Runtime(root, "unix:///fixture/docker.sock", 4096, 2, 512 << 20)
-    monkeypatch.setattr(worker, "_probe", lambda *args: backend)
-    calls = []
+def test_container_supervisor_flags_and_cleanup(job, monkeypatch):
+    image_id = "sha256:" + "d" * 64
+    readiness = supervisor.WorkerReadiness(
+        available=True,
+        reason="ready",
+        backend="docker",
+        isolation_level="container",
+        image_id=image_id,
+    )
+    monkeypatch.setattr(supervisor, "worker_readiness", lambda **kwargs: readiness)
+    monkeypatch.setattr(supervisor.shutil, "which", lambda name: "/usr/bin/docker")
+    calls: list[list[str]] = []
 
-    def command(argv, control, cap):
+    def fake_run(argv, **kwargs):
         calls.append(argv)
         if "create" in argv:
-            (mount,) = [a for a in argv if a.startswith("type=bind,")]
-            path = Path(mount.split("src=")[1].split(",")[0])
-            assert path.parent.stat().st_mode & 0o777 == 0o700
-            assert (path / job.member_sha256[0]).read_bytes() == MEMBER
-            assert JobManifest.from_json((path / "job.json").read_bytes()) == job
-            return b"1" * 64 + b"\n"
+            mount = argv[argv.index("--mount") + 1]
+            src = Path(mount.split("src=")[1].split(",")[0])
+            assert src.stat().st_mode & 0o777 == 0o755
+            assert (src / job.member_sha256[0]).read_bytes() == MEMBER
+            assert JobManifest.from_json((src / "job.json").read_bytes()) == job
+            return 0, b"1" * 64 + b"\n", b""
         if "start" in argv:
-            return bundle(job)
+            return 0, bundle(job), b""
         if "inspect" in argv:
-            return b'{"Status":"exited","ExitCode":0,"OOMKilled":false}'
-        assert "rm" in argv
-        return (argv[-1] + "\n").encode()
+            return 0, b"false\n", b""
+        assert argv[1:4] == ["rm", "--force", "--volumes"]
+        return 0, b"", b""
 
-    monkeypatch.setattr(worker, "_command", command)
-    return root, calls, command
-
-
-def test_supervises_fixed_container_and_removes_private_stage(job, runtime):
-    root, calls, _ = runtime
-    assert worker.supervise(job, inputs(job)).status == "completed"
+    monkeypatch.setattr(supervisor, "_run_bounded", fake_run)
+    res = supervisor.supervise_v2(
+        job, {job.member_sha256[0]: io.BytesIO(MEMBER)}, preferred_backend="docker"
+    )
+    assert res.stage.status == "completed"
+    assert res.backend == "docker"
+    assert res.isolation_level == "container"
     create, start, inspect, cleanup = calls
-    assert inspect[-1] == start[-1]
-    name = create[create.index("--name") + 1]
-    assert name.startswith("appprism-")
-    assert start[-1] == cleanup[-1] == "1" * 64
-    assert "--force" in cleanup
     assert {
-        "--runtime=runc",
+        "--pull=never",
         "--network=none",
         "--read-only",
+        "--user=1000:1000",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        "--user=1000:1000",
+        "--ipc=none",
+        "--log-driver=none",
         "--cpus=1.250",
         "--memory=67108864",
         "--memory-swap=67108864",
         "--pids-limit=32",
-        "--ipc=none",
-        "--log-driver=none",
-        "--pull=never",
     } <= set(create)
-    assert create.count("--mount") == 1
-    assert create[create.index("--mount") + 1].endswith("dst=/input,readonly")
-    assert "size=1048576" in create[create.index("--tmpfs") + 1]
-    assert create[-2:] == ["appprism/worker:sha256-" + job.image_sha256, "--protocol=1"]
-    assert "--env" not in create and "--privileged" not in create
-    assert "--entrypoint" not in create
-    assert not list(root.iterdir())
+    assert create[-2:] == [image_id, "--protocol=1"]
+    assert start[1:3] == ["start", "--attach"]
+    assert inspect[1:3] == ["container", "inspect"]
+    assert cleanup[-1] == "1" * 64
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"guest_storage_bytes": 1},
-        {"memory_bytes": 1024},
-        {"cpu_capacity_millicores": 1},
-        {"cpu_capacity_millicores": 3000},
-        {"memory_bytes": 1 << 30},
-        {"output_bytes": 1 << 40},
-        {"wall_time_seconds": 1 << 50},
-        {"max_processes": 1 << 50},
-    ],
-)
-def test_refuses_unrepresentable_or_out_of_policy_limits(job, runtime, change):
-    root, calls, _ = runtime
-    changed = replace(job, limits=replace(job.limits, **change))
-    assert worker.supervise(changed, inputs(job)).status == "unavailable"
-    assert not calls and not list(root.iterdir())
-
-
-def test_rejects_changed_input_and_extra_members_before_create(job, runtime):
-    root, calls, _ = runtime
-    assert (
-        worker.supervise(job, {job.member_sha256[0]: io.BytesIO(b"changed")}).status
-        == "failed"
+@pytest.mark.parametrize("mode", ["oom", "timeout", "cancel"])
+def test_container_supervisor_oom_timeout_cancel_and_cleanup(job, monkeypatch, mode):
+    image_id = "sha256:" + "d" * 64
+    readiness = supervisor.WorkerReadiness(
+        available=True,
+        reason="ready",
+        backend="docker",
+        isolation_level="container",
+        image_id=image_id,
     )
-    assert (
-        worker.supervise(job, inputs(job) | {"/etc/passwd": io.BytesIO()}).status
-        == "failed"
-    )
-    assert not calls and not list(root.iterdir())
+    monkeypatch.setattr(supervisor, "worker_readiness", lambda **kwargs: readiness)
+    monkeypatch.setattr(supervisor.shutil, "which", lambda name: "/usr/bin/docker")
+    cleaned: list[str] = []
 
-
-@pytest.mark.parametrize(
-    "failure,status",
-    [
-        ("timeout", "partial"),
-        ("cancel", "cancelled"),
-        ("bad-result", "failed"),
-        ("worker-error", "failed"),
-        ("over-cap", "partial"),
-        ("cleanup", "failed"),
-    ],
-)
-def test_always_removes_exact_container_and_reports_outcome(
-    job, runtime, monkeypatch, failure, status
-):
-    root, calls, success = runtime
-
-    def command(argv, control, cap):
+    def fake_run(argv, **kwargs):
+        if "create" in argv:
+            return 0, b"2" * 64 + b"\n", b""
         if "start" in argv:
-            if failure == "timeout":
-                raise TimeoutError
-            if failure == "cancel":
-                raise worker._Cancelled
-            if failure == "worker-error":
-                raise worker._CommandError
-            if failure == "over-cap":
-                raise worker._OutputLimit
-            if failure == "bad-result":
-                return b"not a result"
-        if failure == "cleanup" and "rm" in argv:
-            calls.append(argv)
-            raise worker._CommandError
-        return success(argv, control, cap)
+            if mode == "timeout":
+                raise TimeoutError("wall time limit reached")
+            if mode == "cancel":
+                raise supervisor._CancelledError("job cancelled")
+            return 137, b"", b""
+        if "inspect" in argv:
+            return 0, b"true\n" if mode == "oom" else b"false\n", b""
+        cleaned.append(argv[-1])
+        return 0, b"", b""
 
-    monkeypatch.setattr(worker, "_command", command)
-    result = worker.supervise(job, inputs(job))
-    assert result.status == status and not result.files
-    assert calls[-1][-1] == "1" * 64 and "--force" in calls[-1]
-    if failure == "cleanup":
-        assert "cleanup" in result.reason
-    assert not list(root.iterdir())
-
-
-@pytest.mark.parametrize("failure", ["time", "cancel", "stdout", "stderr"])
-def test_real_cli_reader_stops_owned_fixture_at_deadline_cancel_or_byte_cap(
-    tmp_path, failure
-):
-    event = threading.Event()
-    marker = tmp_path / "started"
-    script = "import os,sys,time; open(sys.argv[1],'w').write(str(os.getpid())); " + (
-        f"os.write({1 if failure == 'stdout' else 2}, b'x'*8192)"
-        if failure in {"stdout", "stderr"}
-        else "time.sleep(10)"
+    monkeypatch.setattr(supervisor, "_run_bounded", fake_run)
+    cancel_ev = threading.Event()
+    res = supervisor.supervise_v2(
+        job, {job.member_sha256[0]: io.BytesIO(MEMBER)}, cancel=cancel_ev
     )
-    timer = threading.Timer(0.35, event.set)
-    if failure == "cancel":
-        timer.start()
-    try:
-        error = {"time": TimeoutError, "cancel": worker._Cancelled}.get(
-            failure, worker._OutputLimit
+    assert cleaned == ["2" * 64]
+    if mode == "oom":
+        assert res.stage.status == "partial"
+        assert "memory" in (res.stage.reason or "")
+    elif mode == "timeout":
+        assert res.stage.status == "partial"
+        assert "wall time" in (res.stage.reason or "")
+    else:
+        assert res.stage.status == "cancelled"
+
+
+def test_live_process_sandbox_end_to_end(tmp_path):
+    apk_path = tmp_path / "sample.apk"
+    apk_bytes = make_minimal_apk(apk_path)
+    sha = digest(apk_bytes)
+    readiness = supervisor.worker_readiness(preferred_backend="process")
+    assert readiness.available is True
+    job = JobManifest(
+        uuid4(),
+        (sha,),
+        worker_mod.analysis_config_sha256(),
+        readiness.image_sha256,
+        supervisor.DEFAULT_EXTRACTOR_NAME,
+        supervisor.DEFAULT_EXTRACTOR_VERSION,
+        ResourceLimits(2000, 1 << 30, 128, 60, 64 << 20, MAX_OUTPUT_BYTES),
+    )
+    result = supervisor.supervise_v2(
+        job, {sha: io.BytesIO(apk_bytes)}, preferred_backend="process"
+    )
+    assert result.backend == "process"
+    assert result.isolation_level == "process_sandbox"
+    assert result.stage.status in ("completed", "partial"), result.stage.reason
+    payload = next(f.data for f in result.stage.files if f.name == "analysis.json")
+    doc = json.loads(payload)
+    assert doc["schema_version"] == 2
+    assert doc["extractor"]["name"] == "appprism-static"
+    assert doc["members"][0]["sha256"] == sha
+    assert "app.adjust.com" in doc["members"][0]["domains"]
+    assert sha in doc["observations"]
+
+
+def test_live_docker_container_end_to_end(tmp_path):
+    readiness = supervisor.worker_readiness(preferred_backend="docker")
+    if not readiness.available:
+        pytest.skip(readiness.reason)
+    apk_path = tmp_path / "sample.apk"
+    apk_bytes = make_minimal_apk(apk_path)
+    sha = digest(apk_bytes)
+    job = JobManifest(
+        uuid4(),
+        (sha,),
+        worker_mod.analysis_config_sha256(),
+        readiness.image_sha256,
+        supervisor.DEFAULT_EXTRACTOR_NAME,
+        supervisor.DEFAULT_EXTRACTOR_VERSION,
+        ResourceLimits(2000, 1 << 30, 128, 60, 64 << 20, MAX_OUTPUT_BYTES),
+    )
+    result = supervisor.supervise_v2(
+        job,
+        {sha: io.BytesIO(apk_bytes)},
+        preferred_backend="docker",
+        require_container=True,
+    )
+    assert result.backend == "docker"
+    assert result.isolation_level == "container"
+    assert result.stage.status in ("completed", "partial"), result.stage.reason
+    payload = next(f.data for f in result.stage.files if f.name == "analysis.json")
+    doc = json.loads(payload)
+    assert doc["schema_version"] == 2
+    assert doc["members"][0]["sha256"] == sha
+    assert "app.adjust.com" in doc["members"][0]["domains"]
+    assert any(
+        f["rule_id"] == "domain.adjust_app" for f in doc["members"][0]["findings"]
+    )
+    if shutil.which("docker"):
+        leftover = subprocess.run(
+            [
+                "docker",
+                "ps",
+                "-a",
+                "--filter",
+                "name=appprism-",
+                "--format",
+                "{{.Names}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
         )
-        with pytest.raises(error):
-            worker._command(
-                [sys.executable, "-c", script, str(marker)],
-                worker._Control(
-                    time.monotonic() + (0.4 if failure == "time" else 3), event
-                ),
-                1024,
-            )
-        with pytest.raises(ProcessLookupError):
-            os.kill(int(marker.read_text()), 0)
-    finally:
-        timer.cancel()
+        assert leftover.stdout.strip() == ""
 
 
-@pytest.fixture
-def probe_fixture(job, tmp_path, monkeypatch):
-    from appprism import worker as parser_worker
-
+def test_bwrap_uses_tmpfs_mounts_and_probes_namespaces(job, monkeypatch):
+    monkeypatch.setattr(supervisor.sys, "platform", "linux")
     monkeypatch.setattr(
-        parser_worker, "analysis_config_sha256", lambda: job.config_sha256
+        supervisor.shutil,
+        "which",
+        lambda name: "/usr/bin/bwrap" if name == "bwrap" else None,
     )
-    home = tmp_path
-    if sys.platform != "darwin":
-        # These synthetic profile tests exercise the daemon contract off macOS.
-        monkeypatch.setattr(worker, "has_restrictive_acl", lambda fd: True)
-    monkeypatch.setattr(Path, "home", lambda: home)
-    root = home / ".appprism-worker" / "staging"
-    root.mkdir(mode=0o700, parents=True)
-    endpoint = "unix://" + str(home / ".colima" / "appprism-worker" / "docker.sock")
-    monkeypatch.setattr(worker.platform, "mac_ver", lambda: ("15.7.1", (), ""))
-    monkeypatch.setattr(worker.platform, "machine", lambda: "arm64")
-    pin = worker._ValidatedWorker(
-        "15.7.1",
-        "29.0.0",
-        "a" * 40,
-        "sha256:" + "e" * 64,
-        job.image_sha256,
-        job.config_sha256,
-        job.tool_name,
-        job.tool_version,
+    probe_calls: list[list[str]] = []
+
+    def fail_probe(argv, **kwargs):
+        probe_calls.append(argv)
+        return 1, b"", b"creating new namespace failed"
+
+    monkeypatch.setattr(supervisor, "_run_bounded", fail_probe)
+    assert supervisor._probe_bwrap() is None
+    assert probe_calls and "--tmpfs" in probe_calls[0]
+
+    captured: dict = {}
+
+    def ok_run(argv, **kwargs):
+        if "/bin/true" in argv:
+            return 0, b"", b""
+        captured["argv"] = argv
+        captured["env"] = kwargs["env"]
+        return 0, bundle(job), b""
+
+    monkeypatch.setattr(supervisor, "_run_bounded", ok_run)
+    res = supervisor.supervise_v2(
+        job, {job.member_sha256[0]: io.BytesIO(MEMBER)}, preferred_backend="bwrap"
     )
-    monkeypatch.setattr(worker, "_VALIDATED", pin)
-    status = {
-        "cpu": 2,
-        "memory": 512 << 20,
-        "driver": "macOS Virtualization.Framework",
-        "runtime": "docker",
-        "arch": "aarch64",
-        "mount_type": "virtiofs",
-        "docker_socket": endpoint,
-        "kubernetes": False,
-    }
-    info = {
-        "ServerVersion": "29.0.0",
-        "Runtimes": {"runc": {"path": "runc"}},
-        "DefaultRuntime": "runc",
-        "RuncCommit": {"ID": pin.runc_commit},
-        "CgroupVersion": "2",
-        "OSType": "linux",
-        "SecurityOptions": ["name=seccomp,profile=builtin"],
-        **dict.fromkeys(
-            ("CpuCfsQuota", "CpuCfsPeriod", "MemoryLimit", "SwapLimit", "PidsLimit"),
-            True,
-        ),
-    }
-    image = {
-        "Id": pin.image_id,
-        "Architecture": "arm64",
-        "Os": "linux",
-        "Config": {"Volumes": None},
-    }
-    tag = "lima-" + digest(f"{root}:{root}".encode())[:16]
-    mount = {"location": str(root), "mountPoint": str(root)}
-    instance = {
-        "name": "colima-appprism-worker",
-        "status": "Running",
-        "vmType": "vz",
-        "mounts": [mount],
-    }
-    live = [f"{tag} {root} virtiofs ro 0 0"]
-    args = []
-
-    def probe(argv, control, cap):
-        args.append(argv)
-        if argv[-1] == "version":
-            return b"colima version 0.10.3\ngit commit: fixture"
-        if argv[-1] == "--version":
-            if argv[0].endswith("limactl"):
-                return b"limactl version 2.3.0"
-            return b"Docker version 29.10.1, build fixture"
-        if "status" in argv:
-            return json.dumps(status).encode()
-        if "/proc/mounts" in argv:
-            return "\n".join(live).encode()
-        if "list" in argv and argv[0].endswith("limactl"):
-            assert "colima-appprism-worker" in argv
-            return json.dumps(instance).encode()
-        if "PAGESIZE" in argv:
-            return b"4096\n"
-        if "info" in argv:
-            return json.dumps(info).encode()
-        if "image" in argv:
-            return json.dumps([image]).encode()
-        pytest.fail(f"unexpected probe {argv}")
-
-    monkeypatch.setattr(worker, "_command", probe)
-    return SimpleNamespace(
-        root=root,
-        endpoint=endpoint,
-        instance=instance,
-        live=live,
-        status=status,
-        info=info,
-        image=image,
-        args=args,
-    )
-
-
-def test_read_only_probe_requires_all_pins_and_live_capabilities(job, probe_fixture):
-    root, endpoint = probe_fixture.root, probe_fixture.endpoint
-    info, image, status = probe_fixture.info, probe_fixture.image, probe_fixture.status
-    control = worker._Control(time.monotonic() + 3, threading.Event())
-    assert worker._probe(job, control) == worker._Runtime(
-        root, endpoint, 4096, 2, 512 << 20
-    )
-    for obj, key, wrong in [
-        (status, "driver", "QEMU"),
-        (status, "docker_socket", "tcp://remote"),
-        (info, "PidsLimit", False),
-        (info, "CgroupVersion", "1"),
-        (image, "Id", "sha256:" + "f" * 64),
-        (image, "Config", {"Volumes": {"/extra": {}}}),
-    ]:
-        saved = obj[key]
-        obj[key] = wrong
-        assert worker.supervise(job, inputs(job)).status == "unavailable"
-        obj[key] = saved
-    assert (
-        worker.supervise(replace(job, config_sha256="b" * 64), inputs(job)).status
-        == "unavailable"
-    )
-    assert all(
-        not {"run", "create", "start", "rm", "pull", "install"} & set(argv)
-        for argv in probe_fixture.args
-    )
-
-
-def test_worker_readiness_reuses_read_only_runtime_validation(probe_fixture):
-    assert worker.worker_readiness().available
-    probe_fixture.instance["mounts"].append(
-        {"location": "/private", "mountPoint": "/private"}
-    )
-    result = worker.worker_readiness()
-    assert not result.available
-    assert all(
-        not {"run", "create", "start", "rm", "pull", "install"} & set(argv)
-        for argv in probe_fixture.args
-    )
-
-
-def test_worker_readiness_explains_missing_package_without_running_tools(monkeypatch):
-    monkeypatch.setattr(worker, "_VALIDATED", None)
-    monkeypatch.setattr(
-        worker, "_command", lambda *args: pytest.fail("unavailable worker called CLI")
-    )
-    result = worker.worker_readiness()
-    assert not result.available
-    assert "macOS release wheel" in result.reason
-    assert "appprism setup-worker" in result.reason
-
-
-def test_worker_readiness_rejects_stale_packaged_configuration(
-    probe_fixture, monkeypatch
-):
-    from appprism import worker as parser_worker
-
-    monkeypatch.setattr(parser_worker, "analysis_config_sha256", lambda: "f" * 64)
-    result = worker.worker_readiness()
-    assert not result.available
-    assert "does not match this analysis configuration" in result.reason
-    assert "Rebuild and package" in result.reason
-    assert not probe_fixture.args
-
-
-def test_worker_readiness_explains_unsupported_host(probe_fixture, monkeypatch):
-    monkeypatch.setattr(worker.platform, "mac_ver", lambda: ("different", (), ""))
-    result = worker.worker_readiness()
-    assert not result.available
-    assert "Apple Silicon macOS 15.7.1" in result.reason
-    assert not probe_fixture.args
-
-
-def test_worker_readiness_handles_stopped_runtime_and_timeout(
-    probe_fixture, monkeypatch
-):
-    def stopped(*args):
-        raise worker._CommandError
-
-    monkeypatch.setattr(worker, "_command", stopped)
-    result = worker.worker_readiness()
-    assert not result.available
-    assert "colima" in result.reason
-    assert "appprism setup-worker" in result.reason
-
-    def stalled(argv, control, cap):
-        assert 0 < control.deadline - time.monotonic() <= 8
-        raise TimeoutError
-
-    monkeypatch.setattr(worker, "_command", stalled)
-    result = worker.worker_readiness()
-    assert not result.available
-    assert "timed out" in result.reason
-
-
-def assert_unavailable(job):
-    control = worker._Control(time.monotonic() + 2, threading.Event())
-    with pytest.raises(worker._Unavailable):
-        worker._probe(job, control)
-
-
-@pytest.mark.parametrize("field", ["location", "mountPoint"])
-def test_profile_refuses_wrong_endpoint_of_mount(job, probe_fixture, field):
-    probe_fixture.instance["mounts"][0][field] = str(
-        probe_fixture.root.parent / "other"
-    )
-    assert_unavailable(job)
-
-
-def test_refuses_additional_configured_share(job, probe_fixture):
-    probe_fixture.instance["mounts"].append(
-        {"location": "/outside", "mountPoint": "/outside"}
-    )
-    assert_unavailable(job)
-
-
-@pytest.mark.parametrize("additional", [False, True])
-def test_refuses_wrong_or_extra_live_share(job, probe_fixture, additional):
-    other = f"lima-deadbeefdeadbeef {probe_fixture.root} virtiofs ro 0 0"
-    if additional:
-        probe_fixture.live.append(other)
-    else:
-        probe_fixture.live[0] = other
-    assert_unavailable(job)
-
-
-@pytest.mark.parametrize(
-    "source,key,value",
-    [
-        ("instance", "name", "colima-other"),
-        ("instance", "status", "Stopped"),
-        ("info", "DefaultRuntime", "custom"),
-        ("info", "Runtimes", {"other": {}}),
-        ("info", "RuncCommit", {"ID": "b" * 40}),
-    ],
-)
-def test_profile_refuses_different_runtime(job, probe_fixture, source, key, value):
-    getattr(probe_fixture, source)[key] = value
-    assert_unavailable(job)
-
-
-@pytest.mark.parametrize("depth,mode", [(0, 0o770), (1, 0o777)])
-def test_refuses_writable_staging_ancestors(job, probe_fixture, depth, mode):
-    probe_fixture.root.parents[depth].chmod(mode)
-    assert_unavailable(job)
-
-
-def test_refuses_linked_staging_parent(job, probe_fixture):
-    original = probe_fixture.root.parent
-    target = original.rename(original.with_name("elsewhere"))
-    original.symlink_to(target, target_is_directory=True)
-    assert_unavailable(job)
-
-
-@contextmanager
-def temporary_acl(path, entry):
-    subprocess.run(["/bin/chmod", "+a", entry, path], check=True)
-    try:
-        yield
-    finally:
-        subprocess.run(["/bin/chmod", "-a", entry, path], check=True)
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="real macOS extended ACL")
-@pytest.mark.parametrize("level", ["home", "worker-parent", "staging"])
-def test_mode_0700_cannot_hide_a_host_acl_grant(job, probe_fixture, level):
-    root = probe_fixture.root
-    ancestor = {
-        "home": root.parent.parent,
-        "worker-parent": root.parent,
-        "staging": root,
-    }[level]
-    ancestor.chmod(0o700)
-    # This ACL makes another principal able to mutate or inherit access to the
-    # fixture tree even though group/other mode bits remain clear.
-    entry = "group:everyone allow add_file,delete_child,file_inherit,directory_inherit"
-    with temporary_acl(ancestor, entry):
-        assert ancestor.stat().st_mode & 0o777 == 0o700
-        assert_unavailable(job)
-        assert not probe_fixture.args
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="real macOS extended ACL")
-def test_mode_0700_and_standard_deny_delete_acl_still_pass(job, probe_fixture):
-    root = probe_fixture.root
-    with temporary_acl(root.parent.parent, "group:everyone deny delete"):
-        control = worker._Control(time.monotonic() + 2, threading.Event())
-        assert worker._probe(job, control).root == root
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="Darwin ACL capability")
-@pytest.mark.parametrize("failure", ["unsupported-volume", "missing-api"])
-def test_acl_probe_requires_positive_platform_support(
-    job, probe_fixture, monkeypatch, failure
-):
-    from appprism import darwin_acl
-
-    if failure == "unsupported-volume":
-        monkeypatch.setattr(os, "fpathconf", lambda *args: 0)
-    else:
-
-        def missing():
-            raise OSError("controlled missing API")
-
-        monkeypatch.setattr(darwin_acl, "_libsystem", missing)
-    assert_unavailable(job)
-    assert not probe_fixture.args
-
-
-@pytest.mark.parametrize("found", [True, False])
-def test_interrupted_create_recovers_only_a_proven_owned_container(
-    job, runtime, monkeypatch, found
-):
-    root, calls, success = runtime
-    now = [100.0]
-    monkeypatch.setattr(
-        worker,
-        "time",
-        SimpleNamespace(
-            monotonic=lambda: now[0],
-            sleep=lambda delay: now.__setitem__(0, now[0] + delay),
-        ),
-    )
-    lookups = []
-
-    def command(argv, control, cap):
-        control.check()
-        if "create" in argv:
-            calls.append(argv)
-            raise TimeoutError
-        if "ls" in argv:
-            lookups.append(argv)
-            if len(lookups) == 1:
-                raise worker._CommandError
-            return b"2" * 64 + b"\n" if found and len(lookups) > 2 else b""
-        return success(argv, control, cap)
-
-    monkeypatch.setattr(worker, "_command", command)
-    result = worker.supervise(job, inputs(job))
-    create = calls[0]
-    name = create[create.index("--name") + 1]
-    label = create[create.index("--label") + 1]
-    assert len(lookups) >= 3
-    assert all(
-        f"name=^/{name}$" in lookup and "label=" + label in lookup for lookup in lookups
-    )
-    if found:
-        assert result.status == "partial"
-        assert len(calls) == 2 and calls[-1][-1] == "2" * 64
-    else:
-        assert result.status == "failed" and "cleanup" in result.reason
-        assert len(calls) == 1
-        assert now[0] == pytest.approx(105.0)
-    assert not list(root.iterdir())
-
-
-@pytest.mark.parametrize(
-    "oom,exit_code,cleanup_ok,status,reason",
-    [
-        (True, 137, True, "partial", "memory limit"),
-        (False, 137, True, "failed", "exit code 137"),
-        (False, 2, True, "failed", "exit code 2"),
-        (True, 137, False, "failed", "cleanup"),
-    ],
-)
-def test_observes_owned_worker_exit_before_removal(
-    job, runtime, monkeypatch, oom, exit_code, cleanup_ok, status, reason
-):
-    root, calls, success = runtime
-
-    def command(argv, control, cap):
-        if "start" in argv:
-            calls.append(argv)
-            raise worker._CommandError
-        if "inspect" in argv:
-            calls.append(argv)
-            return json.dumps(
-                {"Status": "exited", "OOMKilled": oom, "ExitCode": exit_code}
-            ).encode()
-        if "rm" in argv and not cleanup_ok:
-            calls.append(argv)
-            raise worker._CommandError
-        return success(argv, control, cap)
-
-    monkeypatch.setattr(worker, "_command", command)
-    result = worker.supervise(job, inputs(job))
-    assert result.status == status and reason in result.reason and not result.files
-    assert len(calls) == 4 and "inspect" in calls[-2] and "rm" in calls[-1]
-    assert calls[-2][-1] == calls[-1][-1] == "1" * 64
-    assert not list(root.iterdir())
-
-
-@pytest.mark.parametrize("count", [1, 20])
-@pytest.mark.parametrize("boundary", ["old-floor", "one-short", "exact"])
-def test_rejects_impossible_output_ceiling_and_accepts_exact_minimum(
-    job, runtime, monkeypatch, count, boundary
-):
-    sources = {digest(bytes([i])): bytes([i]) for i in range(count)}
-    job = replace(job, member_sha256=tuple(sources))
-
-    def minimum(job):
-        document = {
-            "schema_version": 1,
-            "job": json.loads(job.to_json()),
-            "status": "failed",
-            "files": [],
-        }
-        raw = json.dumps(document, separators=(",", ":")).encode()
-        stream = archive(raw, members=())
-        size = 512 * (3 + (len(raw) + 511) // 512)
-        return stream[:size]
-
-    limit = len(minimum(job))
-    root, calls, _ = runtime
-    budget = {"old-floor": 2048, "one-short": limit - 1, "exact": limit}[boundary]
-    request = replace(job, limits=replace(job.limits, output_bytes=budget))
-    stream = minimum(request)
-
-    def command(argv, control, cap):
-        calls.append(argv)
-        if "create" in argv:
-            return b"1" * 64
-        if "start" in argv:
-            return stream
-        if "inspect" in argv:
-            return b'{"Status":"exited","ExitCode":0,"OOMKilled":false}'
-        assert "rm" in argv
-        return argv[-1].encode()
-
-    monkeypatch.setattr(worker, "_command", command)
-    result = worker.supervise(request, {k: io.BytesIO(v) for k, v in sources.items()})
-    if budget < limit:
-        assert result.status == "unavailable" and not calls
-    else:
-        assert result.reason == "worker reported failure"
-        assert len(calls) == 4
-    assert not list(root.iterdir())
-
-
-def test_overlong_json_integer_is_a_result_error(job):
-    raw = json.dumps(document(job)).replace('"size": 16', '"size": ' + "1" * 5000)
-    with pytest.raises(ResultError):
-        validate_result(job, archive(raw.encode()))
-
-
-def test_private_staging_cleanup_failure_discards_valid_result(
-    job, runtime, monkeypatch
-):
-    root, _, _ = runtime
-    cleanup = worker.tempfile.TemporaryDirectory.cleanup
-
-    def fail_cleanup(self):
-        cleanup(self)
-        raise OSError("fixture cleanup error")
-
-    monkeypatch.setattr(worker.tempfile.TemporaryDirectory, "cleanup", fail_cleanup)
-    result = worker.supervise(job, inputs(job))
-    assert result.status == "failed" and not result.files
-    assert result.reason.startswith("staging cleanup unconfirmed")
-    assert not list(root.iterdir())
-
-
-@pytest.mark.parametrize(
-    "field", ["command", "entrypoint", "mount", "environment", "network", "host_path"]
-)
-def test_job_cannot_override_runtime_options(job, field):
-    from appprism.worker_manifest import ManifestError
-
-    job_data = json.loads(job.to_json())
-    job_data[field] = "/tmp/example"
-    with pytest.raises(ManifestError):
-        JobManifest.from_json(json.dumps(job_data).encode())
-
-
-def test_unknown_runtime_revision_cannot_be_approved(job, probe_fixture, monkeypatch):
-    monkeypatch.setattr(
-        worker, "_VALIDATED", replace(worker._VALIDATED, runc_commit="N/A")
-    )
-    probe_fixture.info["RuncCommit"]["ID"] = "N/A"
-    with pytest.raises(worker._Unavailable):
-        worker._probe(job, worker._Control(time.monotonic() + 2, threading.Event()))
-
-
-def test_lima_cli_reads_dedicated_colima_store(tmp_path, monkeypatch):
-    monkeypatch.setattr(worker, "_BIN", tmp_path)
-    monkeypatch.setenv("LIMA_HOME", str(tmp_path / "other"))
-    cli = tmp_path / "limactl"
-    cli.symlink_to(sys.executable)
-    result = worker._command(
-        [str(cli), "-c", "import os; print(os.environ['LIMA_HOME'])"],
-        worker._Control(time.monotonic() + 3, threading.Event()),
-        1024,
-    )
-    assert result.decode().strip() == str(Path.home() / ".colima" / "_lima")
+    assert res.backend == "bwrap"
+    assert res.isolation_level == "namespace_sandbox"
+    assert res.stage.status == "completed"
+    argv = captured["argv"]
+    env = captured["env"]
+    assert env["APPPRISM_INPUT_DIR"] == "/tmp/input"
+    assert env["HOME"] == "/tmp/work"
+    assert env["TMPDIR"] == "/tmp/work"
+    assert "/input" not in argv
+    tmpfs_idx = argv.index("--tmpfs")
+    assert argv[tmpfs_idx + 1] == "/tmp"
+    assert argv[argv.index("--chdir") + 1] == "/tmp/work"
+    ro_pairs = [
+        (argv[i + 1], argv[i + 2]) for i, tok in enumerate(argv) if tok == "--ro-bind"
+    ]
+    assert any(dst == "/tmp/input" for _src, dst in ro_pairs)
+    bind_idx = argv.index("--bind")
+    assert argv[bind_idx + 2] == "/tmp/work"

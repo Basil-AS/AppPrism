@@ -313,3 +313,71 @@ def test_injected_client_is_preserved_and_not_closed(monkeypatch):
     monkeypatch.setattr(fdroid, "_PINNED_CERT_SHA256", FIXTURE_PIN)
     monkeypatch.setattr(httpx, "Client", unexpected_client)
     assert FdroidSource(client=Client()).refresh().verified
+
+
+def test_headers_handle_mixed_case_line_continuations():
+    from appprism.fdroid import _headers
+
+    parsed = _headers(b"Created-By: test\r\nSHA-256-Digest-Manifest: abcd\r\n efgh\r\n")
+    assert parsed["sha-256-digest-manifest"] == "abcdefgh"
+
+
+def test_localized_app_name_and_summary_are_indexed_and_bool_versions_ignored():
+    index = FdroidIndex.from_json(
+        {
+            "repo": {"address": "https://f-droid.org/repo"},
+            "apps": [
+                {
+                    "packageName": "org.example.localized",
+                    "localized": {
+                        "en-US": {
+                            "name": "Prism Reader",
+                            "summary": "Offline reader utility",
+                        }
+                    },
+                }
+            ],
+            "packages": {
+                "org.example.localized": [
+                    {
+                        "packageName": "org.example.localized",
+                        "versionCode": True,
+                        "apkName": "bad.apk",
+                        "hash": "a" * 64,
+                        "hashType": "sha256",
+                        "size": 100,
+                    },
+                    {
+                        "packageName": "org.example.localized",
+                        "versionCode": 42,
+                        "versionName": "4.2",
+                        "apkName": "good.apk",
+                        "hash": "b" * 64,
+                        "hashType": "sha256",
+                        "size": 2048,
+                    },
+                ]
+            },
+        }
+    )
+    matches = index.search("prism reader")
+    assert len(matches) == 1
+    assert index.app_display_name(matches[0]) == "Prism Reader"
+    assert index.app_summary(matches[0]) == "Offline reader utility"
+    versions = index.versions("org.example.localized")
+    assert [v.version_code for v in versions] == [42]
+
+
+def test_tampered_signature_block_is_rejected():
+    buf = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(FIXTURE_JAR), "r") as src,
+        zipfile.ZipFile(buf, "w") as dst,
+    ):
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename.upper().endswith(".SF"):
+                data = data + b"\nX-Tampered: true\r\n"
+            dst.writestr(info, data)
+    with pytest.raises(ArtifactImportError):
+        _verify_index_jar(buf.getvalue(), FIXTURE_PIN)

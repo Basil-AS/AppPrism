@@ -1,9 +1,13 @@
-"""Service-owned Colima/VZ worker boundary for the packaged alpha runtime.
+"""Cross-platform capability-based worker supervision.
 
-Call supervise off the request thread, with already opened, trusted local blob
-streams. Job data cannot select runtime executables, paths, flags or an image
-repository. A release approval requires independent supported-host isolation
-evidence and tool, image and configuration provenance.
+Backends (auto-detected, overridable via APPPRISM_WORKER_BACKEND):
+1. docker / podman — hardened Linux container (--network=none, --read-only,
+   --cap-drop=ALL, no-new-privileges, resource/PID limits, immutable image ID).
+2. bwrap — Linux Bubblewrap namespace/network sandbox (if installed).
+3. process_sandbox — isolated subprocess with minimal env, read-only staged
+   input, rlimits, bounded stdout/stderr, and wall-time deadline. Explicitly
+   marked as `isolation_level="process_sandbox"` and refused when
+   `APPPRISM_REQUIRE_CONTAINER=1`.
 """
 
 from __future__ import annotations
@@ -11,184 +15,80 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import platform
 import re
 import selectors
+import shutil
 import signal
-import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
-from importlib.resources import files
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 from uuid import uuid4
 
 from .archive import MAX_EXPANDED_BYTES, MAX_MEMBER_BYTES
-from .darwin_acl import has_restrictive_acl
-from .worker_manifest import JobManifest, decode_strict_json
-from .worker_result import (
-    MAX_OUTPUT_BYTES,
-    ResultError,
-    StageResult,
-    minimum_result_bytes,
-    validate_result,
-)
+from .worker_manifest import JobManifest
+from .worker_result import MAX_OUTPUT_BYTES, ResultError, StageResult, validate_result
 
-_BIN = Path("/opt/homebrew/bin")
-_PROFILE = "appprism-worker"
-_OCI_RUNTIME = "runc"
-_RUNC_ID = re.compile(
-    r"(?:[a-f0-9]{40}|[a-f0-9]{64}|v[0-9]+\.[0-9]+\.[0-9]+"
-    r"(?:-[A-Za-z0-9][A-Za-z0-9.+-]{0,63})?)\Z"
-)
+WORKER_IMAGE_TAG = os.environ.get("APPPRISM_WORKER_IMAGE", "appprism/worker:v2")
+DEFAULT_EXTRACTOR_NAME = "appprism-static"
+DEFAULT_EXTRACTOR_VERSION = "2.0.0"
+_STDERR_CAP = 64 * 1024
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-@dataclass(frozen=True)
-class _ValidatedWorker:
-    host_version: str
-    server_version: str
-    runc_commit: str
-    image_id: str
-    image_sha256: str
-    config_sha256: str
-    tool_name: str
-    tool_version: str
-
-
-# Service release data, never set from a manifest, environment or API request.
-def _load_validated_worker() -> _ValidatedWorker | None:
-    try:
-        raw = json.loads(
-            files("appprism").joinpath("worker-runtime.json").read_text("utf-8")
-        )
-    except (FileNotFoundError, ModuleNotFoundError, json.JSONDecodeError, OSError):
-        return None
-    expected = {
-        "schema_version",
-        "host_version",
-        "server_version",
-        "runc_commit",
-        "image_id",
-        "image_sha256",
-        "config_sha256",
-        "tool_name",
-        "tool_version",
-    }
-    if type(raw) is not dict or set(raw) != expected or raw["schema_version"] != 1:
-        return None
-    values = {key: value for key, value in raw.items() if key != "schema_version"}
-    if not all(isinstance(value, str) and value for value in values.values()):
-        return None
-    if not re.fullmatch(r"sha256:[a-f0-9]{64}", values["image_id"]):
-        return None
-    if not re.fullmatch(r"[a-f0-9]{64}", values["image_sha256"]):
-        return None
-    if any(
-        not re.fullmatch(r"[a-f0-9]{64}", values[key]) for key in ("config_sha256",)
-    ):
-        return None
-    return _ValidatedWorker(**values)
-
-
-# Release data is generated alongside the pinned worker image at package build.
-_VALIDATED: _ValidatedWorker | None = _load_validated_worker()
-
-
-def validated_worker() -> _ValidatedWorker | None:
-    """Return the immutable worker pin bundled with this AppPrism build."""
-
-    return _VALIDATED
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class WorkerReadiness:
     available: bool
     reason: str
+    backend: str = "none"
+    isolation_level: str = "none"
+    image_id: str | None = None
+    capabilities: dict[str, Any] = field(default_factory=dict)
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def image_sha256(self) -> str:
+        return worker_runtime_sha256(self)
 
 
-def worker_readiness() -> WorkerReadiness:
-    """Inspect the pinned runtime without importing inputs or starting a job."""
-
-    if _VALIDATED is not None:
-        from .worker import analysis_config_sha256
-
-        if _VALIDATED.config_sha256 != analysis_config_sha256():
-            return WorkerReadiness(
-                False,
-                "Packaged worker does not match this analysis configuration. "
-                "Rebuild and package the worker from the current source, then "
-                "run appprism setup-worker. For a release, reinstall its complete wheel.",
-            )
-    control = _Control(time.monotonic() + 8, threading.Event())
-    try:
-        _probe_runtime(control)
-    except _Unavailable as exc:
-        return WorkerReadiness(False, str(exc))
-    except TimeoutError:
-        return WorkerReadiness(
-            False,
-            "Worker inspection timed out. Check the appprism-worker Colima profile "
-            "and retry appprism doctor.",
-        )
-    return WorkerReadiness(True, "Pinned analysis worker is ready.")
+def worker_runtime_sha256(readiness: WorkerReadiness) -> str:
+    """Return a valid 64-hex digest identifying the active worker runtime."""
+    if readiness.image_id and readiness.image_id.startswith("sha256:"):
+        candidate = readiness.image_id.removeprefix("sha256:")
+        if _HEX64_RE.fullmatch(candidate):
+            return candidate
+    seed = f"{readiness.backend}:{DEFAULT_EXTRACTOR_NAME}:{DEFAULT_EXTRACTOR_VERSION}"
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 
-class _Unavailable(Exception):
-    pass
+@dataclass(frozen=True, slots=True)
+class SupervisorResult:
+    stage: StageResult
+    backend: str
+    isolation_level: str
+    image_id: str | None = None
 
 
-class _OutputLimit(Exception):
-    pass
-
-
-class _CommandError(Exception):
-    pass
-
-
-class _Cancelled(Exception):
-    pass
-
-
-@dataclass(frozen=True)
-class _Control:
-    deadline: float
-    cancel: threading.Event
-
-    def check(self) -> None:
-        if self.cancel.is_set():
-            raise _Cancelled
-        if time.monotonic() >= self.deadline:
-            raise TimeoutError
-
-
-@dataclass(frozen=True)
-class _Runtime:
-    root: Path
-    endpoint: str
-    page_size: int
-    cpus: int
-    memory_bytes: int
-
-    def docker(self, *args: str) -> list[str]:
-        return [str(_BIN / "docker"), "--host", self.endpoint, *args]
-
-
-def _command(argv: list[str], control: _Control, cap: int) -> bytes:
-    """Bound both output pipes together. Never forward diagnostics or stdin."""
-    control.check()
-    env = {
-        "HOME": str(Path.home()),
-        "PATH": f"{_BIN}:/usr/bin:/bin",
-        "LC_ALL": "C",
-        "DOCKER_CONFIG": "/var/empty",
-    }
-    if argv[0] == str(_BIN / "limactl"):
-        # Colima v0.10.3's dedicated Lima store, independent of user environment.
-        env["LIMA_HOME"] = str(Path.home() / ".colima" / "_lima")
+def _run_bounded(
+    argv: list[str],
+    *,
+    env: dict[str, str],
+    cwd: str,
+    timeout: float,
+    stdout_cap: int,
+    stderr_cap: int = _STDERR_CAP,
+    cancel: threading.Event | None = None,
+) -> tuple[int, bytes, bytes]:
+    """Run a command with separate stdout/stderr caps and zero CPU busy-spin."""
+    deadline = time.monotonic() + max(0.1, timeout)
+    cancel_ev = cancel or threading.Event()
+    stdout = bytearray()
+    stderr = bytearray()
     with subprocess.Popen(
         argv,
         shell=False,
@@ -197,306 +97,319 @@ def _command(argv: list[str], control: _Control, cap: int) -> bytes:
         stderr=subprocess.PIPE,
         start_new_session=True,
         env=env,
-        cwd="/",
-    ) as process:
+        cwd=cwd,
+    ) as proc:
         try:
-            stdout = bytearray()
-            remaining = cap
-            with selectors.DefaultSelector() as selector:
-                selector.register(process.stdout, selectors.EVENT_READ)
-                selector.register(process.stderr, selectors.EVENT_READ)
-                while selector.get_map() or process.poll() is None:
-                    control.check()
-                    wait = min(0.05, max(0, control.deadline - time.monotonic()))
-                    for key, _ in selector.select(wait):
-                        data = os.read(key.fd, min(65536, remaining + 1))
-                        if not data:
-                            selector.unregister(key.fileobj)
+            with selectors.DefaultSelector() as sel:
+                assert proc.stdout is not None and proc.stderr is not None
+                sel.register(proc.stdout, selectors.EVENT_READ, data="out")
+                sel.register(proc.stderr, selectors.EVENT_READ, data="err")
+                while True:
+                    if cancel_ev.is_set():
+                        raise _CancelledError("job cancelled")
+                    remaining_time = deadline - time.monotonic()
+                    if remaining_time <= 0:
+                        raise TimeoutError("wall time limit reached")
+                    if not sel.get_map():
+                        if proc.poll() is not None:
+                            break
+                        time.sleep(min(0.05, remaining_time))
+                        continue
+                    events = sel.select(min(0.05, remaining_time))
+                    for key, _ in events:
+                        chunk = os.read(key.fd, 65536)
+                        if not chunk:
+                            sel.unregister(key.fileobj)
                             continue
-                        remaining -= len(data)
-                        if remaining < 0:
-                            raise _OutputLimit
-                        if key.fileobj is process.stdout:
-                            stdout.extend(data)
-            if process.returncode:
-                raise _CommandError
-            return bytes(stdout)
+                        if key.data == "out":
+                            if len(stdout) + len(chunk) > stdout_cap:
+                                raise _OutputLimitError("worker output limit reached")
+                            stdout.extend(chunk)
+                        else:
+                            # Keep bounded tail of stderr without starving stdout cap.
+                            if len(stderr) < stderr_cap:
+                                stderr.extend(chunk[: stderr_cap - len(stderr)])
+            return (
+                proc.wait(timeout=max(0.1, deadline - time.monotonic())),
+                bytes(stdout),
+                bytes(stderr),
+            )
         except BaseException:
-            # Killing the client process does not remove a daemon-owned job.
-            # The caller separately issues rm --force for its exact container.
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                proc.kill()
+            proc.wait(timeout=2)
             raise
 
 
-def _image(job: JobManifest) -> str:
-    return f"appprism/worker:sha256-{job.image_sha256}"
+class _CancelledError(Exception):
+    pass
 
 
-def _check_staging_path(home: Path, root: Path) -> None:
-    if root.resolve() != root or any(c in str(root) for c in ',:"\n\r\\'):
-        raise _Unavailable("invalid private staging root")
-    # Walk from the trusted owner outward. A writable parent permits renaming
-    # even when the child directory itself has mode 0700.
-    for directory in (home, root.parent, root):
-        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            entry = os.fstat(fd)
-            if (
-                entry.st_uid != os.getuid()
-                or entry.st_mode & 0o022
-                or not has_restrictive_acl(fd)
-            ):
-                raise _Unavailable("unsafe or unverified staging directory access")
-            if directory == root and stat.S_IMODE(entry.st_mode) != 0o700:
-                raise _Unavailable("invalid private staging root")
-        finally:
-            os.close(fd)
+class _OutputLimitError(Exception):
+    pass
 
 
-def _probe(job: JobManifest, control: _Control) -> _Runtime:
-    pin = _VALIDATED
-    if pin is None:
-        return _probe_runtime(control)
-    if (
-        job.image_sha256,
-        job.config_sha256,
-        job.tool_name,
-        job.tool_version,
-    ) != (
-        pin.image_sha256,
-        pin.config_sha256,
-        pin.tool_name,
-        pin.tool_version,
-    ):
-        raise _Unavailable(
-            "image, tool or configuration differs from validated release"
+def _probe_container_cli(binary_name: str, image_tag: str) -> WorkerReadiness | None:
+    exe = shutil.which(binary_name)
+    if not exe:
+        return None
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(Path.home()),
+        "LC_ALL": "C",
+    }
+    try:
+        code, out, _err = _run_bounded(
+            [exe, "info", "--format", "{{json .}}"],
+            env=env,
+            cwd="/",
+            timeout=5.0,
+            stdout_cap=256 * 1024,
         )
-    return _probe_runtime(control)
-
-
-def _probe_runtime(control: _Control) -> _Runtime:
-    pin = _VALIDATED
-    if pin is None:
-        raise _Unavailable(
-            "This installation has no packaged analysis worker. Install the macOS "
-            "release wheel, then run appprism setup-worker. A source checkout "
-            "requires a separately built and packaged worker."
+        if code != 0:
+            return None
+        info = json.loads(out.decode("utf-8", "replace"))
+        if info.get("OSType") not in ("linux", None) and binary_name == "docker":
+            return None
+        security_options = info.get("SecurityOptions") or []
+        if not isinstance(security_options, list):
+            security_options = []
+        seccomp = any(
+            isinstance(opt, str) and "seccomp" in opt.lower()
+            for opt in security_options
         )
-    if (platform.mac_ver()[0], platform.machine()) != (pin.host_version, "arm64"):
-        raise _Unavailable(
-            f"This worker requires Apple Silicon macOS {pin.host_version}. "
-            "The current host does not match the validated runtime."
+        memory_limit = info.get("MemoryLimit") is True
+        pids_limit = info.get("PidsLimit") is True
+        cgroup_version = (
+            str(info["CgroupVersion"])
+            if info.get("CgroupVersion") is not None
+            else None
         )
+        capabilities: dict[str, Any] = {
+            "memory_limit": memory_limit,
+            "pids_limit": pids_limit,
+            "seccomp": seccomp,
+            "cgroup_version": cgroup_version,
+        }
+        warnings: list[str] = []
+        if not memory_limit:
+            warnings.append("container runtime does not report MemoryLimit support")
+        if not pids_limit:
+            warnings.append("container runtime does not report PidsLimit support")
+        if not seccomp:
+            warnings.append("container runtime does not report seccomp support")
+        icode, iout, _ierr = _run_bounded(
+            [exe, "image", "inspect", image_tag, "--format", "{{.Id}}"],
+            env=env,
+            cwd="/",
+            timeout=5.0,
+            stdout_cap=1024,
+        )
+        if icode != 0:
+            return WorkerReadiness(
+                available=False,
+                reason=(
+                    f"{binary_name} daemon is reachable, but image '{image_tag}' is not built. "
+                    f"Run: {binary_name} build -t {image_tag} -f workers/Dockerfile ."
+                ),
+                backend=binary_name,
+                isolation_level="none",
+                capabilities=capabilities,
+                warnings=tuple(warnings),
+            )
+        image_id = iout.decode("utf-8").strip()
+        if not image_id.startswith("sha256:"):
+            return None
+        return WorkerReadiness(
+            available=True,
+            reason=f"Hardened {binary_name} container isolation ready ({image_tag}).",
+            backend=binary_name,
+            isolation_level="container",
+            image_id=image_id,
+            capabilities=capabilities,
+            warnings=tuple(warnings),
+        )
+    except (OSError, ValueError, TimeoutError, _OutputLimitError):
+        return None
 
-    root = Path.home() / ".appprism-worker" / "staging"
-    endpoint = "unix://" + str(Path.home() / ".colima" / _PROFILE / "docker.sock")
-    colima = [str(_BIN / "colima"), "--profile", _PROFILE]
-    docker = [str(_BIN / "docker"), "--host", endpoint]
-    # Bound total inspection time even for a missing/misconfigured daemon.
-    probe_control = _Control(
-        min(control.deadline, time.monotonic() + 8), control.cancel
+
+def _probe_bwrap() -> WorkerReadiness | None:
+    if sys.platform != "linux":
+        return None
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        return None
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+    try:
+        code, _out, _err = _run_bounded(
+            [
+                bwrap,
+                "--unshare-net",
+                "--unshare-pid",
+                "--die-with-parent",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/tmp",
+                "--",
+                "/bin/true",
+            ],
+            env=env,
+            cwd="/",
+            timeout=3.0,
+            stdout_cap=1024,
+        )
+        if code != 0:
+            return None
+    except (OSError, ValueError, TimeoutError, _OutputLimitError):
+        return None
+    return WorkerReadiness(
+        available=True,
+        reason="Linux Bubblewrap (bwrap) namespace isolation ready.",
+        backend="bwrap",
+        isolation_level="namespace_sandbox",
     )
 
-    def read(argv: list[str]) -> str:
-        try:
-            return _command(argv, probe_control, 64 << 10).decode("utf-8").strip()
-        except TimeoutError:
-            raise
-        except (OSError, _CommandError) as exc:
-            raise _Unavailable(
-                f"{Path(argv[0]).name} could not inspect the dedicated worker. "
-                "Run appprism setup-worker, then retry appprism doctor."
-            ) from exc
 
-    def metadata(argv: list[str]):
-        return decode_strict_json(read(argv).encode("utf-8"))
+def _probe_process_sandbox() -> WorkerReadiness:
+    return WorkerReadiness(
+        available=True,
+        reason=(
+            "Isolated local subprocess sandbox ready (no network blocking; "
+            "install Docker/Podman and build appprism/worker:v2 for container isolation)."
+        ),
+        backend="process",
+        isolation_level="process_sandbox",
+    )
 
-    try:
-        _check_staging_path(Path.home(), root)
-        if read([*colima, "version"]).splitlines()[0] != "colima version 0.10.3":
-            raise _Unavailable("This worker requires Colima 0.10.3.")
-        if read([str(_BIN / "limactl"), "--version"]) != "limactl version 2.3.0":
-            raise _Unavailable("This worker requires Lima 2.3.0.")
-        if read([*docker, "--version"]).split(",")[0] != "Docker version 29.10.1":
-            raise _Unavailable("This worker requires Docker CLI 29.10.1.")
-        status = metadata([*colima, "status", "--json"])
-        expected = {
-            "driver": "macOS Virtualization.Framework",
-            "runtime": "docker",
-            "arch": "aarch64",
-            "mount_type": "virtiofs",
-            "docker_socket": endpoint,
-            "kubernetes": False,
-        }
-        if any(status[key] != value for key, value in expected.items()):
-            raise _Unavailable("dedicated VZ Docker profile unavailable")
-        cpus, memory = status["cpu"], status["memory"]
-        if any(type(n) is not int or n <= 0 for n in (cpus, memory)):
-            raise _Unavailable("missing VM resource capacity")
-        # Inspect the resolved config for Colima's named Lima instance. A guest
-        # mount point alone says nothing about which host directory it exposes.
-        instance_id = f"colima-{_PROFILE}"
-        instance = metadata(
-            [
-                str(_BIN / "limactl"),
-                "list",
-                instance_id,
-                "--format",
-                "json",
-                "--yq",
-                '{"name": .name, "status": .status, "vmType": .vmType, "mounts": .config.mounts}',
-            ]
+
+def worker_readiness(
+    *,
+    preferred_backend: str | None = None,
+    require_container: bool | None = None,
+    image_tag: str | None = None,
+) -> WorkerReadiness:
+    """Discover the strongest available worker isolation backend on this host."""
+    backend = (
+        preferred_backend or os.environ.get("APPPRISM_WORKER_BACKEND") or "auto"
+    ).lower()
+    req_container = (
+        require_container
+        if require_container is not None
+        else os.environ.get("APPPRISM_REQUIRE_CONTAINER", "") in ("1", "true", "yes")
+    )
+    tag = image_tag or os.environ.get("APPPRISM_WORKER_IMAGE") or WORKER_IMAGE_TAG
+
+    if backend in ("docker", "podman"):
+        probe = _probe_container_cli(backend, tag)
+        if probe is not None:
+            return probe
+        return WorkerReadiness(
+            available=False,
+            reason=f"Requested container backend '{backend}' is unavailable.",
+            backend=backend,
         )
-        if (
-            instance["name"] != instance_id
-            or instance["status"] != "Running"
-            or instance["vmType"] != "vz"
-        ):
-            raise _Unavailable("configured Lima VZ instance unavailable")
-        (share,) = instance["mounts"]
-        if Path(share["location"]) != root or Path(share["mountPoint"]) != root:
-            raise _Unavailable("unexpected host-to-guest share")
-        # Lima 2.3.0 MountTag binds the live VZ share to both resolved paths.
-        mount_point = share["mountPoint"]
-        tag = (
-            "lima-" + hashlib.sha256(f"{root}:{mount_point}".encode()).hexdigest()[:16]
+    if backend == "bwrap":
+        probe = _probe_bwrap()
+        if probe is not None and not req_container:
+            return probe
+        return WorkerReadiness(
+            available=False,
+            reason="Bubblewrap backend is unavailable or disallowed by require-container.",
+            backend="bwrap",
         )
-        mounts = [
-            line.split()
-            for line in read([*colima, "ssh", "--", "cat", "/proc/mounts"]).splitlines()
-        ]
-        shares = [
-            m
-            for m in mounts
-            if m[2] in ("virtiofs", "9p", "cifs", "nfs", "nfs4")
-            or m[2] == "fuse"
-            or m[2].startswith("fuse.")
-        ]
-        if len(shares) != 1 or shares[0][:3] != [tag, str(root), "virtiofs"]:
-            raise _Unavailable("unexpected VM shares")
-        page_size = int(read([*colima, "ssh", "--", "getconf", "PAGESIZE"]))
-        if page_size not in (4096, 16384, 65536):
-            raise _Unavailable("unknown guest page size")
-        info = metadata([*docker, "info", "--format", "{{json .}}"])
-        if (
-            info["ServerVersion"] != pin.server_version
-            or info["DefaultRuntime"] != _OCI_RUNTIME
-            or not isinstance(info["Runtimes"], dict)
-            or not isinstance(info["Runtimes"].get(_OCI_RUNTIME), dict)
-            or not _RUNC_ID.fullmatch(pin.runc_commit)
-            or info["RuncCommit"]["ID"] != pin.runc_commit
-            or info["CgroupVersion"] != "2"
-            or info["OSType"] != "linux"
-            or "name=seccomp,profile=builtin" not in info["SecurityOptions"]
-            or not all(
-                info[k] is True
-                for k in (
-                    "CpuCfsPeriod",
-                    "CpuCfsQuota",
-                    "MemoryLimit",
-                    "SwapLimit",
-                    "PidsLimit",
-                )
+    if backend == "process":
+        if req_container:
+            return WorkerReadiness(
+                available=False,
+                reason="Container isolation is required; process sandbox is disabled.",
+                backend="process",
             )
-        ):
-            raise _Unavailable("Docker security or quota capability mismatch")
-        (image,) = metadata(
-            [*docker, "image", "inspect", f"appprism/worker:sha256-{pin.image_sha256}"]
+        return _probe_process_sandbox()
+
+    # Auto mode: prefer Docker -> Podman -> bwrap -> process sandbox
+    missing_image_hint: WorkerReadiness | None = None
+    for cli in ("docker", "podman"):
+        probe = _probe_container_cli(cli, tag)
+        if probe is not None:
+            if probe.available:
+                return probe
+            missing_image_hint = probe
+    if req_container:
+        return missing_image_hint or WorkerReadiness(
+            available=False,
+            reason="Container isolation is required, but no Docker/Podman worker image is ready.",
+            backend="container",
         )
-        if (
-            image["Id"] != pin.image_id
-            or image["Architecture"] != "arm64"
-            or image["Os"] != "linux"
-            or image["Config"].get("Volumes")
-        ):
-            raise _Unavailable("local worker image configuration mismatch")
-    except TimeoutError:
-        raise
-    except FileNotFoundError as exc:
-        raise _Unavailable(
-            "Worker prerequisites or staging directory are missing. "
-            "Run appprism setup-worker, then retry appprism doctor."
-        ) from exc
-    except (
-        OSError,
-        ValueError,
-        TypeError,
-        AttributeError,
-        IndexError,
-        KeyError,
-        _CommandError,
-        _OutputLimit,
-        RecursionError,
-    ) as exc:
-        raise _Unavailable("could not verify the pinned runtime and image") from exc
-    return _Runtime(root, endpoint, page_size, cpus, memory)
+    bwrap = _probe_bwrap()
+    if bwrap is not None:
+        return bwrap
+    return _probe_process_sandbox()
 
 
-def _admit(job: JobManifest, runtime: _Runtime) -> None:
-    limits = job.limits
-    if not (
-        10 <= limits.cpu_capacity_millicores <= min(4000, 1000 * runtime.cpus)
-        and 6 << 20 <= limits.memory_bytes <= min(2 << 30, runtime.memory_bytes)
-        and limits.memory_bytes % runtime.page_size == 0
-        and limits.max_processes <= 256
-        and limits.wall_time_seconds <= 3600
-        and limits.guest_storage_bytes <= limits.memory_bytes
-        and limits.guest_storage_bytes % runtime.page_size == 0
-        and minimum_result_bytes(job) <= limits.output_bytes <= MAX_OUTPUT_BYTES
-    ):
-        raise _Unavailable("requested resource ceilings are unsupported")
-
-
-def _stage(
-    inputs: Mapping[str, BinaryIO], job: JobManifest, path: Path, control: _Control
+def _stage_inputs(
+    inputs: Mapping[str, BinaryIO],
+    job: JobManifest,
+    target_dir: Path,
+    *,
+    world_readable: bool = False,
 ) -> None:
     if set(inputs) != set(job.member_sha256):
         raise ValueError("input set mismatch")
-    path.mkdir(mode=0o700)
+    target_dir.mkdir(mode=0o700, exist_ok=True)
+    file_mode = 0o444 if world_readable else 0o400
+    dir_mode = 0o755 if world_readable else 0o700
     total = 0
     for digest in job.member_sha256:
         source = inputs[digest]
-        dest = path / digest
+        dest = target_dir / digest
         size = 0
         sha = hashlib.sha256()
-        with dest.open("xb") as target:
-            while True:
-                control.check()
-                chunk = source.read(1 << 20)
-                if not chunk:
-                    break
+        with dest.open("xb") as fh:
+            while chunk := source.read(1 << 20):
                 size += len(chunk)
                 total += len(chunk)
                 if size > MAX_MEMBER_BYTES or total > MAX_EXPANDED_BYTES:
                     raise ValueError("staged input exceeds import budget")
                 sha.update(chunk)
-                target.write(chunk)
+                fh.write(chunk)
         if sha.hexdigest() != digest:
             raise ValueError("input digest mismatch")
-        dest.chmod(0o444)
-    manifest_path = path / "job.json"
-    manifest_path.write_bytes(job.to_json())
-    manifest_path.chmod(0o444)
-    # Only this subtree is visible in the guest. The host parent remains 0700.
-    path.chmod(0o755)
+        dest.chmod(file_mode)
+    manifest_file = target_dir / "job.json"
+    manifest_file.write_bytes(job.to_json())
+    manifest_file.chmod(file_mode)
+    target_dir.chmod(dir_mode)
 
 
-def _create(
-    runtime: _Runtime, job: JobManifest, name: str, label: str, inputs: Path
-) -> list[str]:
+def _run_container(
+    backend: str,
+    image_id: str,
+    job: JobManifest,
+    input_dir: Path,
+    *,
+    cancel: threading.Event | None,
+) -> StageResult:
+    exe = shutil.which(backend)
+    if not exe:
+        return StageResult("unavailable", f"{backend} binary disappeared")
     limits = job.limits
     cores, milli = divmod(limits.cpu_capacity_millicores, 1000)
-    return runtime.docker(
+    cname = f"appprism-{uuid4().hex}"
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(Path.home()),
+        "LC_ALL": "C",
+    }
+    create_cmd = [
+        exe,
         "create",
         "--name",
-        name,
-        "--label",
-        label,
+        cname,
         "--pull=never",
-        f"--runtime={_OCI_RUNTIME}",
         "--network=none",
         "--read-only",
         "--user=1000:1000",
@@ -504,139 +417,226 @@ def _create(
         "--security-opt=no-new-privileges",
         "--ipc=none",
         "--log-driver=none",
-        "--no-healthcheck",
         "--restart=no",
         f"--cpus={cores}.{milli:03}",
         f"--memory={limits.memory_bytes}",
         f"--memory-swap={limits.memory_bytes}",
         f"--pids-limit={limits.max_processes}",
         "--ulimit",
-        "nofile=64:64",
+        "nofile=256:256",
         "--mount",
-        f"type=bind,src={inputs},dst=/input,readonly",
+        f"type=bind,src={input_dir},dst=/input,readonly",
         "--tmpfs",
         f"/output:rw,noexec,nosuid,nodev,size={limits.guest_storage_bytes},uid=1000,gid=1000,mode=0700",
         "--workdir=/output",
-        _image(job),
+        image_id,
         "--protocol=1",
-    )
-
-
-def _container_id(reply: bytes) -> str:
-    value = reply.strip()
-    if not re.fullmatch(rb"[0-9a-f]{64}", value):
-        raise _CommandError
-    return value.decode("ascii")
-
-
-def _worker_result(
-    runtime: _Runtime, job: JobManifest, container_id: str, control: _Control
-) -> StageResult:
+    ]
+    container_id: str | None = None
     try:
-        stream = _command(
-            runtime.docker("start", "--attach", container_id),
-            control,
-            job.limits.output_bytes,
+        c_code, c_out, c_err = _run_bounded(
+            create_cmd, env=env, cwd="/", timeout=15.0, stdout_cap=4096, cancel=cancel
         )
-    except _CommandError:
-        stream = None
-
-    # A CLI error, including status 137, cannot by itself identify an OOM kill.
-    # Ask the daemon for only the three lifecycle fields of this exact container.
-    template = (
-        '{"Status":{{json .State.Status}},"OOMKilled":{{json .State.OOMKilled}},'
-        '"ExitCode":{{json .State.ExitCode}}}'
-    )
-    try:
-        state = decode_strict_json(
-            _command(
-                runtime.docker(
-                    "container", "inspect", "--format", template, container_id
-                ),
-                control,
-                1024,
+        if c_code != 0:
+            reason = (
+                c_err.decode("utf-8", "replace").strip()[:160]
+                or "container create failed"
             )
+            return StageResult("failed", reason)
+        container_id = c_out.decode("ascii", "ignore").strip()
+        if not container_id:
+            return StageResult("failed", "container daemon returned empty ID")
+
+        s_code, s_out, s_err = _run_bounded(
+            [exe, "start", "--attach", container_id],
+            env=env,
+            cwd="/",
+            timeout=float(min(limits.wall_time_seconds, 3600)),
+            stdout_cap=min(limits.output_bytes, MAX_OUTPUT_BYTES),
+            cancel=cancel,
         )
-        status, oom, code = state["Status"], state["OOMKilled"], state["ExitCode"]
-        if (
-            status != "exited"
-            or type(oom) is not bool
-            or type(code) is not int
-            or not 0 <= code <= 255
-        ):
-            raise _CommandError
-    except (ValueError, KeyError, TypeError, _CommandError, _OutputLimit):
-        return StageResult("failed", "worker exit state unconfirmed")
-    if oom:
-        return StageResult("partial", "worker memory limit reached")
-    if code:
-        return StageResult("failed", f"worker failed with exit code {code}")
-    if stream is None:
-        return StageResult("failed", "worker output attachment failed")
-    return validate_result(job, stream)
-
-
-def _recover_id(runtime: _Runtime, name: str, label: str, cleanup: _Control) -> str:
-    query = runtime.docker(
-        "container",
-        "ls",
-        "--all",
-        "--no-trunc",
-        "--filter",
-        f"name=^/{name}$",
-        "--filter",
-        f"label={label}",
-        "--format",
-        "{{.ID}}",
-    )
-    while True:
-        cleanup.check()
-        try:
-            reply = _command(query, cleanup, 1024)
-        except (OSError, _CommandError):
-            # A transient daemon disconnect leaves ownership unresolved.
-            reply = b""
-        if reply.strip():
-            return _container_id(reply)
-        # ContainerCreate can outlive a disconnected CLI. Wait for daemon
-        # registration within the same bounded cleanup window.
-        time.sleep(max(0, min(0.1, cleanup.deadline - time.monotonic())))
-
-
-def _execute(
-    runtime: _Runtime, job: JobManifest, path: Path, control: _Control
-) -> StageResult:
-    # A fresh service-generated name prevents collisions across retries of a job.
-    name = f"appprism-{uuid4().hex}"
-    label = f"org.appprism.invocation={uuid4().hex}"
-    command = _create(runtime, job, name, label, path)
-    control.check()
-    container_id = None
-    try:
-        container_id = _container_id(_command(command, control, 1024))
-        result = _worker_result(runtime, job, container_id, control)
+        # Always check container OOMKilled separately from CLI exit status.
+        oom_killed = False
+        i_code, i_out, _ = _run_bounded(
+            [
+                exe,
+                "container",
+                "inspect",
+                "--format",
+                "{{json .State.OOMKilled}}",
+                container_id,
+            ],
+            env=env,
+            cwd="/",
+            timeout=5.0,
+            stdout_cap=128,
+        )
+        if i_code == 0 and i_out.strip() == b"true":
+            oom_killed = True
+        if oom_killed:
+            return StageResult("partial", "worker memory limit reached")
+        if s_code != 0:
+            err_msg = s_err.decode("utf-8", "replace").strip()[:200]
+            return StageResult("failed", err_msg or f"worker exited with code {s_code}")
+        return validate_result(job, s_out)
+    except _CancelledError:
+        return StageResult("cancelled", "job cancelled")
+    except TimeoutError:
+        return StageResult("partial", "wall time limit reached")
+    except _OutputLimitError:
+        return StageResult("partial", "worker output limit reached")
+    except ResultError as exc:
+        return StageResult("failed", f"invalid worker result: {exc}")
     finally:
-        cleanup = _Control(time.monotonic() + 5, threading.Event())
+        if container_id:
+            try:
+                _run_bounded(
+                    [exe, "rm", "--force", "--volumes", container_id],
+                    env=env,
+                    cwd="/",
+                    timeout=10.0,
+                    stdout_cap=4096,
+                )
+            except (OSError, TimeoutError, _OutputLimitError) as cleanup_exc:
+                sys.stderr.write(
+                    f"warning: container cleanup failed for {container_id[:12]}: {type(cleanup_exc).__name__}\n"
+                )
+
+
+def _run_process_sandbox(
+    job: JobManifest,
+    input_dir: Path,
+    *,
+    cancel: threading.Event | None,
+    use_bwrap: bool = False,
+) -> StageResult:
+    src_root = str(Path(__file__).resolve().parents[1])
+    wall = int(min(job.limits.wall_time_seconds, 3600))
+    with tempfile.TemporaryDirectory(prefix="appprism-work-") as work_dir:
+        path_env = "/usr/bin:/bin"
+        if shutil.which("apksigner"):
+            apksigner_dir = str(Path(shutil.which("apksigner") or "").parent)
+            if apksigner_dir and apksigner_dir not in path_env.split(":"):
+                path_env = f"{path_env}:{apksigner_dir}"
+        env = {
+            "PATH": path_env,
+            "HOME": work_dir,
+            "TMPDIR": work_dir,
+            "PYTHONPATH": src_root,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "APPPRISM_INPUT_DIR": str(input_dir),
+            "APPPRISM_RLIMIT_CPU": str(wall),
+            "APPPRISM_RLIMIT_NOFILE": "256",
+            "APPPRISM_RLIMIT_FSIZE": str(job.limits.guest_storage_bytes),
+            "LC_ALL": "C",
+        }
+        if use_bwrap:
+            bwrap = shutil.which("bwrap")
+            assert bwrap
+            env["APPPRISM_INPUT_DIR"] = "/tmp/input"
+            env["HOME"] = "/tmp/work"
+            env["TMPDIR"] = "/tmp/work"
+            cmd = [
+                bwrap,
+                "--unshare-net",
+                "--unshare-pid",
+                "--die-with-parent",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/tmp",
+                "--ro-bind",
+                str(input_dir),
+                "/tmp/input",
+                "--bind",
+                work_dir,
+                "/tmp/work",
+                "--chdir",
+                "/tmp/work",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--",
+                sys.executable,
+                "-m",
+                "appprism.worker",
+                "--protocol=1",
+            ]
+        else:
+            cmd = [sys.executable, "-m", "appprism.worker", "--protocol=1"]
         try:
-            if container_id is None:
-                # A disconnected create may already have reached the daemon.
-                # Never remove an unrelated container on a name collision.
-                container_id = _recover_id(runtime, name, label, cleanup)
-            reply = _command(
-                runtime.docker("rm", "--force", "--volumes", container_id),
-                cleanup,
-                1024,
+            code, out, err = _run_bounded(
+                cmd,
+                env=env,
+                cwd=work_dir,
+                timeout=float(wall),
+                stdout_cap=min(job.limits.output_bytes, MAX_OUTPUT_BYTES),
+                cancel=cancel,
             )
-            if reply.strip() != container_id.encode():
-                raise _CommandError
-        except (OSError, _CommandError, _OutputLimit) as exc:
-            raise _CleanupError(f"container cleanup unconfirmed for {name}") from exc
-    control.check()
-    return result
+        except _CancelledError:
+            return StageResult("cancelled", "job cancelled")
+        except TimeoutError:
+            return StageResult("partial", "wall time limit reached")
+        except _OutputLimitError:
+            return StageResult("partial", "worker output limit reached")
+        if code != 0:
+            msg = err.decode("utf-8", "replace").strip()[:200]
+            return StageResult("failed", msg or f"worker exited with code {code}")
+        try:
+            return validate_result(job, out)
+        except ResultError as exc:
+            return StageResult("failed", f"invalid worker result: {exc}")
 
 
-class _CleanupError(Exception):
-    pass
+def supervise_v2(
+    job: JobManifest,
+    inputs: Mapping[str, BinaryIO],
+    *,
+    cancel: threading.Event | None = None,
+    preferred_backend: str | None = None,
+    require_container: bool | None = None,
+) -> SupervisorResult:
+    """Run one analysis job using the strongest available isolation backend."""
+    readiness = worker_readiness(
+        preferred_backend=preferred_backend,
+        require_container=require_container,
+    )
+    if not readiness.available:
+        return SupervisorResult(
+            StageResult("unavailable", readiness.reason),
+            backend=readiness.backend,
+            isolation_level="none",
+        )
+    is_container = readiness.backend in ("docker", "podman")
+    with tempfile.TemporaryDirectory(prefix="appprism-stage-") as stage_root:
+        os.chmod(stage_root, 0o755 if is_container else 0o700)
+        input_dir = Path(stage_root) / "input"
+        try:
+            _stage_inputs(inputs, job, input_dir, world_readable=is_container)
+        except (OSError, ValueError) as exc:
+            return SupervisorResult(
+                StageResult("failed", f"input staging failed: {exc}"),
+                backend=readiness.backend,
+                isolation_level=readiness.isolation_level,
+                image_id=readiness.image_id,
+            )
+        if is_container:
+            assert readiness.image_id is not None
+            stage = _run_container(
+                readiness.backend, readiness.image_id, job, input_dir, cancel=cancel
+            )
+        elif readiness.backend == "bwrap":
+            stage = _run_process_sandbox(job, input_dir, cancel=cancel, use_bwrap=True)
+        else:
+            stage = _run_process_sandbox(job, input_dir, cancel=cancel, use_bwrap=False)
+    return SupervisorResult(
+        stage=stage,
+        backend=readiness.backend,
+        isolation_level=readiness.isolation_level,
+        image_id=readiness.image_id,
+    )
 
 
 def supervise(
@@ -645,40 +645,11 @@ def supervise(
     *,
     cancel: threading.Event | None = None,
 ) -> StageResult:
-    control = _Control(
-        time.monotonic() + min(job.limits.wall_time_seconds, 3600),
-        cancel or threading.Event(),
-    )
-    try:
-        control.check()
-        runtime = _probe(job, control)
-        _admit(job, runtime)
-        staging = tempfile.TemporaryDirectory(prefix="job-", dir=runtime.root)
-        try:
-            path = Path(staging.name) / "input"
-            _stage(inputs, job, path, control)
-            result = _execute(runtime, job, path, control)
-        finally:
-            try:
-                staging.cleanup()
-            except OSError as exc:
-                raise _CleanupError(
-                    f"staging cleanup unconfirmed for {Path(staging.name).name}"
-                ) from exc
-        return result
-    except _Unavailable as exc:
-        return StageResult("unavailable", str(exc))
-    except _CleanupError as exc:
-        return StageResult("failed", str(exc))
-    except _Cancelled:
-        return StageResult("cancelled", "job cancelled")
-    except TimeoutError:
-        return StageResult("partial", "wall time limit reached")
-    except _OutputLimit:
-        return StageResult("partial", "worker output limit reached")
-    except ResultError:
-        return StageResult("failed", "invalid worker result")
-    except _CommandError:
-        return StageResult("failed", "worker runtime command failed")
-    except (OSError, ValueError):
-        return StageResult("failed", "input verification or staging failed")
+    """Compatibility wrapper returning StageResult directly."""
+    return supervise_v2(job, inputs, cancel=cancel).stage
+
+
+def validated_worker() -> WorkerReadiness | None:
+    """Return active worker readiness if available."""
+    readiness = worker_readiness()
+    return readiness if readiness.available else None
