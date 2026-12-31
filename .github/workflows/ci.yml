@@ -86,3 +86,15 @@ jobs:
         run: |
           uv sync --locked
           uv run --locked pytest -v tests/test_worker_supervisor.py -k test_live_docker_container_end_to_end
+
+  gate:
+    name: Python tests and browser build
+    needs: [test, worker-docker]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify matrix and Docker checks succeeded
+        run: |
+          test "${{ needs.test.result }}" = "success"
+          test "${{ needs.worker-docker.result }}" = "success"
