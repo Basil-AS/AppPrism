@@ -3,6 +3,15 @@ name: Build and publish release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing vMAJOR.MINOR.PATCH tag on main to publish"
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -15,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
@@ -34,13 +44,14 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Verify release tag and main ancestry
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release tags must use the form vMAJOR.MINOR.PATCH."
             exit 1
           fi
@@ -64,7 +75,7 @@ jobs:
           uv run --locked ruff format --check .
           uv run --locked pytest -q
           uv run --locked python scripts/check_markdown_links.py
-          test "$(uv run --locked appprism --version)" = "AppPrism ${GITHUB_REF_NAME#v}"
+          test "$(uv run --locked appprism --version)" = "AppPrism ${RELEASE_TAG#v}"
       - name: Build UI, wheel, source archive, SBOM and SHA256SUMS
         shell: bash
         run: |
@@ -74,12 +85,12 @@ jobs:
           npm --prefix web run build
           mkdir -p release-assets
           uv build --wheel --no-sources --out-dir release-assets
-          git archive --format=tar.gz --prefix="appprism-${GITHUB_REF_NAME#v}/" --output="release-assets/appprism-${GITHUB_REF_NAME}-src.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="appprism-${RELEASE_TAG#v}/" --output="release-assets/appprism-${RELEASE_TAG}-src.tar.gz" HEAD
           uv run --locked python - <<'PY'
           import datetime, importlib.metadata as meta, json, os, zipfile, glob
           from pathlib import Path
 
-          tag = os.environ["GITHUB_REF_NAME"]
+          tag = os.environ["RELEASE_TAG"]
           whl = glob.glob("release-assets/*.whl")[0]
           with zipfile.ZipFile(whl) as zf:
               names = set(zf.namelist())
@@ -132,7 +143,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: appprism-${{ github.ref_name }}-assets
+          name: appprism-${{ inputs.tag || github.ref_name }}-assets
           path: release-assets/*
           if-no-files-found: error
 
@@ -146,7 +157,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: appprism-${{ github.ref_name }}-assets
+          name: appprism-${{ inputs.tag || github.ref_name }}-assets
           path: release-assets
       - name: Verify checksums and publish
         shell: bash
@@ -156,4 +167,10 @@ jobs:
           set -euo pipefail
           cd release-assets
           sha256sum -c SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "AppPrism $GITHUB_REF_NAME" --generate-notes -- *
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --latest \
+            --title "AppPrism $RELEASE_TAG" \
+            --generate-notes \
+            -- *
